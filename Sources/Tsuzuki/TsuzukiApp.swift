@@ -11,22 +11,29 @@ struct TsuzukiApp: App {
         WindowGroup("Tsuzuki", id: "main") {
             ContentView()
                 .environment(model)
-                .frame(minWidth: 900, minHeight: 600)
+                .frame(minWidth: 960, minHeight: 640)
+                .tint(Theme.accent)
+                .preferredColorScheme(.dark)
+                .containerBackground(Theme.background, for: .window)
         }
+        .defaultSize(width: 1280, height: 820)
+        .windowStyle(.hiddenTitleBar)
         WindowGroup("Player", for: PlayRequest.self) { $request in
             if let request {
-                PlayerView(request: request).environment(model)
+                PlayerView(request: request).environment(model).tint(Theme.accent).preferredColorScheme(.dark)
             }
         }
         .defaultSize(width: 1280, height: 720)
         Settings {
-            SettingsView()
+            SettingsView().tint(Theme.accent)
         }
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // covers are browsed over and over: keep them on disk instead of refetching on every scroll
+        URLCache.shared = URLCache(memoryCapacity: 64 << 20, diskCapacity: 512 << 20)
         // needed when launched as a bare executable (swift run) instead of a .app bundle
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()

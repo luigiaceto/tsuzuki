@@ -1,31 +1,156 @@
 import SwiftUI
 import TsuzukiCore
 
+extension Anime {
+    /// The episode to play after `current`, skipping numbers the site hides.
+    func nextPlayable(after current: String, latest: [Anime] = []) -> Episode? {
+        episode(overview(current: current, latest: latest).next)
+            ?? episodes.first { episodeValue($0.num) > episodeValue(current) }
+            ?? episodes.last
+    }
+
+    var heroImage: String { bannerURL.isEmpty ? coverURL : bannerURL }
+}
+
 struct HomeView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let watching = model.watchlist.filter { $0.currentEpisode != "0" }
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                let watching = model.watchlist.filter { $0.currentEpisode != "0" }
-                if !watching.isEmpty {
-                    Text("Continua a guardare").font(.title2.bold())
-                    LibraryGrid(entries: watching)
+            VStack(alignment: .leading, spacing: 36) {
+                if let entry = watching.first {
+                    HeroView(anime: entry.anime, current: entry.currentEpisode,
+                             caption: "Continua da dove eri rimasto: \(entry.progressLabel(latest: model.latest).text.lowercased())")
+                } else if let anime = model.latest.first {
+                    HeroView(anime: anime, current: "0", caption: "Appena uscito: episodio \(anime.lastEpisode)")
                 }
-                Text("Ultime uscite").font(.title2.bold())
-                if model.latest.isEmpty {
-                    ProgressView().frame(maxWidth: .infinity)
-                } else {
-                    PosterGrid(items: model.latest) { anime in
-                        Poster(title: anime.name, imageURL: anime.coverURL, subtitle: "Ep. \(anime.lastEpisode)")
+                VStack(alignment: .leading, spacing: 36) {
+                    if !watching.isEmpty {
+                        VStack(alignment: .leading, spacing: 14) {
+                            SectionHeader(title: "Continua a guardare", detail: "\(watching.count) in corso")
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                LazyHStack(spacing: 18) {
+                                    ForEach(watching) { entry in
+                                        NavigationLink(value: entry.anime) { ContinueCard(entry: entry) }.buttonStyle(.plain)
+                                    }
+                                }
+                                .padding(.vertical, 14) // room for the hover shadow
+                            }
+                            .scrollClipDisabled()
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 18) {
+                        SectionHeader(title: "Ultime uscite", detail: "da AnimeUnity")
+                        if model.latest.isEmpty {
+                            ProgressView().frame(maxWidth: .infinity).padding(40)
+                        } else {
+                            PosterGrid(items: model.latest) { anime in
+                                Poster(title: anime.name, imageURL: anime.coverURL, subtitle: anime.info("Genere"),
+                                       corner: "Ep. \(anime.lastEpisode)")
+                            }
+                        }
                     }
                 }
+                .padding(.horizontal, 32)
             }
-            .padding(24)
+            .padding(.bottom, 32)
         }
+        .ignoresSafeArea(edges: .top)
         .navigationTitle("Home")
         .task { await model.loadHome() }
-        .refreshable { await model.loadHome() }
+    }
+}
+
+/// The anime you're following, full width: the first thing Home shows.
+struct HeroView: View {
+    @Environment(\.openWindow) private var openWindow
+    @Environment(AppModel.self) private var model
+    let anime: Anime
+    let current: String
+    let caption: String
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            RemoteImage(url: anime.heroImage)
+                .frame(height: 420)
+                .frame(maxWidth: .infinity)
+                .clipped()
+                .backgroundExtensionEffect() // the banner continues, mirrored, under the glass sidebar
+                .overlay {
+                    LinearGradient(stops: [
+                        .init(color: Theme.background.opacity(0.1), location: 0),
+                        .init(color: Theme.background.opacity(0.55), location: 0.55),
+                        .init(color: Theme.background, location: 1),
+                    ], startPoint: .top, endPoint: .bottom)
+                }
+                .overlay {
+                    LinearGradient(colors: [Theme.background.opacity(0.85), .clear], startPoint: .leading, endPoint: .trailing)
+                }
+
+            VStack(alignment: .leading, spacing: 14) {
+                Text(caption).font(.callout.weight(.medium)).foregroundStyle(Theme.lavender)
+                Text(anime.name).font(Theme.display(44, .heavy)).lineLimit(2).frame(maxWidth: 620, alignment: .leading)
+                    .shadow(color: .black.opacity(0.4), radius: 12)
+                if !anime.info("Trama").isEmpty {
+                    Text(anime.info("Trama")).lineLimit(2).foregroundStyle(.white.opacity(0.8)).frame(maxWidth: 560, alignment: .leading)
+                }
+                HStack(spacing: 10) {
+                    if let ep = anime.nextPlayable(after: current, latest: model.latest) {
+                        Button {
+                            openWindow(value: PlayRequest(anime: anime, episode: ep.num))
+                        } label: {
+                            Label(current == "0" ? "Guarda ep. \(ep.num)" : "Riprendi ep. \(ep.num)", systemImage: "play.fill")
+                        }
+                        .buttonStyle(PillButtonStyle(prominent: true))
+                    }
+                    NavigationLink(value: anime) {
+                        Label("Apri scheda", systemImage: "info.circle")
+                    }
+                    .buttonStyle(PillButtonStyle())
+                }
+                .padding(.top, 4)
+            }
+            .padding(.horizontal, 32)
+            .padding(.bottom, 8)
+        }
+    }
+}
+
+/// Wide card with the episode reached and a progress bar.
+struct ContinueCard: View {
+    @Environment(AppModel.self) private var model
+    let entry: LibraryEntry
+
+    var body: some View {
+        let label = entry.progressLabel(latest: model.latest)
+        VStack(alignment: .leading, spacing: 10) {
+            RemoteImage(url: entry.anime.heroImage)
+                .frame(width: 300, height: 168)
+                .overlay(LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom))
+                .overlay(alignment: .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(label.text).font(Theme.display(13, .semibold))
+                        Capsule().fill(.white.opacity(0.2)).frame(height: 4)
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(Theme.accent).frame(width: 276 * entry.progress(latest: model.latest), height: 4)
+                            }
+                    }
+                    .padding(12)
+                }
+                .overlay(alignment: .topTrailing) {
+                    if label.isNew {
+                        Text("Nuovo episodio").font(.caption2.weight(.bold)).padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(Theme.accent, in: Capsule()).padding(10)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.06)))
+                .hoverLift()
+            Text(entry.anime.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+        }
+        .frame(width: 300, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -35,24 +160,29 @@ struct LibraryGrid: View {
 
     var body: some View {
         PosterGrid(items: entries.map(\.anime)) { anime in
-            let progress = model.entry(anime.ref)?.progressLabel(latest: model.latest)
-            Poster(title: anime.name, imageURL: anime.coverURL, subtitle: progress?.text ?? "",
-                   badge: progress?.isNew == true ? "Nuovo episodio" : nil)
+            let entry = model.entry(anime.ref)
+            let label = entry?.progressLabel(latest: model.latest)
+            Poster(title: anime.name, imageURL: anime.coverURL, subtitle: anime.status.rawValue,
+                   badge: label?.isNew == true ? "Nuovo" : nil, corner: label?.text,
+                   progress: entry.map { $0.currentEpisode == "0" ? 0 : $0.progress(latest: model.latest) })
         }
     }
 }
 
 struct LibraryView: View {
     let title: String
+    let emptyTitle: String
     let entries: [LibraryEntry]
 
     var body: some View {
         Group {
             if entries.isEmpty {
-                ContentUnavailableView("Ancora niente qui", systemImage: "tray",
-                                       description: Text("Aggiungi un anime dalla sua pagina."))
+                ContentUnavailableView(emptyTitle, systemImage: "sparkles",
+                                       description: Text("Apri un anime e usa i pulsanti in alto nella sua scheda per aggiungerlo."))
             } else {
-                ScrollView { LibraryGrid(entries: entries).padding(24) }
+                Page(title: title, subtitle: entries.count == 1 ? "1 anime" : "\(entries.count) anime") {
+                    LibraryGrid(entries: entries)
+                }
             }
         }
         .navigationTitle(title)
@@ -64,29 +194,43 @@ struct SearchView: View {
     @State private var query = ""
     @State private var results: [Anime]?
     @State private var error: String?
+    @FocusState private var focused: Bool
 
     var body: some View {
-        ScrollView {
-            Group {
-                if let error {
-                    ContentUnavailableView("Ricerca non riuscita", systemImage: "wifi.exclamationmark", description: Text(error))
-                } else if let results, results.isEmpty {
-                    ContentUnavailableView.search(text: query)
-                } else if let results {
-                    PosterGrid(items: results) { anime in
-                        Poster(title: anime.name, imageURL: anime.coverURL, subtitle: anime.info("Stagione"))
-                    }
+        Page(title: "Cerca") {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.secondaryText)
+                TextField("Titolo dell'anime, per esempio Frieren", text: $query)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 16))
+                    .focused($focused)
+                    .onSubmit(search)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(focused ? Theme.accent : .white.opacity(0.08)))
+            .frame(maxWidth: 560)
+
+            if let error {
+                ContentUnavailableView("Ricerca non riuscita", systemImage: "wifi.exclamationmark", description: Text(error))
+            } else if let results, results.isEmpty {
+                ContentUnavailableView.search(text: query)
+            } else if let results {
+                PosterGrid(items: results) { anime in
+                    Poster(title: anime.name, imageURL: anime.coverURL, subtitle: anime.info("Stagione"),
+                           corner: anime.info("Voto").isEmpty ? nil : "★ \(anime.info("Voto"))")
                 }
             }
-            .padding(24)
         }
         .navigationTitle("Cerca")
-        .searchable(text: $query, placement: .toolbar, prompt: "Titolo dell'anime")
-        .onSubmit(of: .search) {
-            Task {
-                error = nil
-                do { results = try await model.provider.search(query) } catch { self.error = error.localizedDescription }
-            }
+        .onAppear { focused = true }
+    }
+
+    private func search() {
+        Task {
+            error = nil
+            do { results = try await model.provider.search(query) } catch { self.error = error.localizedDescription }
         }
     }
 }
@@ -95,17 +239,28 @@ struct SeasonalView: View {
     @State private var current = Season.current()
 
     var body: some View {
-        AniListGrid(load: { [current] in try await AniList.seasonal(year: current.year, season: current.season) })
-            .id("\(current.year)-\(current.season)")
-            .navigationTitle("\(current.season.label) \(String(current.year))")
-            .toolbar {
-                Button("Stagione precedente", systemImage: "chevron.left") {
-                    current = Season.adjacent(year: current.year, season: current.season, offset: -1)
+        AniListGrid(title: "\(current.season.label) \(String(current.year))", subtitle: "Gli anime della stagione, dai più seguiti",
+                    load: { [current] in try await AniList.seasonal(year: current.year, season: current.season) }) {
+            GlassEffectContainer {
+                HStack(spacing: 8) {
+                    Button { current = Season.adjacent(year: current.year, season: current.season, offset: -1) } label: {
+                        Label("Stagione precedente", systemImage: "chevron.left").labelStyle(.iconOnly)
+                    }
+                    Button { current = Season.adjacent(year: current.year, season: current.season, offset: 1) } label: {
+                        Label("Stagione successiva", systemImage: "chevron.right").labelStyle(.iconOnly)
+                    }
                 }
-                Button("Stagione successiva", systemImage: "chevron.right") {
-                    current = Season.adjacent(year: current.year, season: current.season, offset: 1)
-                }
+                .buttonStyle(PillButtonStyle())
             }
+        }
+        .id("\(current.year)-\(current.season)")
+        .navigationTitle("Stagionali")
+    }
+}
+
+extension AniListGrid where Actions == EmptyView {
+    init(title: String, subtitle: String, load: @escaping () async throws -> [ListedAnime]) {
+        self.init(title: title, subtitle: subtitle, load: load, actions: { EmptyView() })
     }
 }
 
@@ -113,23 +268,26 @@ struct RankingView: View {
     let ranking: Ranking
 
     var body: some View {
-        AniListGrid(load: { [ranking] in try await AniList.ranked(ranking) })
+        AniListGrid(title: ranking.label,
+                    subtitle: ranking == .popular ? "Gli anime di cui si parla di più adesso" : "I cento anime con il voto più alto su AniList",
+                    load: { [ranking] in try await AniList.ranked(ranking) })
             .navigationTitle(ranking.label)
     }
 }
 
-struct AniListGrid: View {
+struct AniListGrid<Actions: View>: View {
+    let title: String
+    let subtitle: String
     let load: () async throws -> [ListedAnime]
+    @ViewBuilder var actions: () -> Actions
 
     var body: some View {
         Loading(load: load) { items in
-            ScrollView {
+            Page(title: title, subtitle: subtitle, actions: actions) {
                 PosterGrid(items: items) { item in
-                    Poster(title: item.title, imageURL: item.coverURL,
-                           subtitle: [item.averageScore > 0 ? "★ \(item.averageScore)" : "", item.genres.joined(separator: ", ")]
-                               .filter { !$0.isEmpty }.joined(separator: " · "))
+                    Poster(title: item.title, imageURL: item.coverURL, subtitle: item.genres.joined(separator: ", "),
+                           corner: item.averageScore > 0 ? "★ \(item.averageScore)%" : nil)
                 }
-                .padding(24)
             }
         }
     }
@@ -146,16 +304,12 @@ struct MatchView: View {
                 AnimeDetailView(anime: best)
             } else if result.candidates.isEmpty {
                 ContentUnavailableView("Non disponibile su AnimeUnity", systemImage: "questionmark.video",
-                                       description: Text(listed.title))
+                                       description: Text("\(listed.title) non c'è ancora sul sito. Riprova quando escono i primi episodi."))
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text("Non sono sicuro di quale sia: scegli tu.").foregroundStyle(.secondary)
-                        PosterGrid(items: result.candidates) { anime in
-                            Poster(title: anime.name, imageURL: anime.coverURL, subtitle: anime.info("Stagione"))
-                        }
+                Page(title: listed.title, subtitle: "Più risultati simili: scegli quello giusto.") {
+                    PosterGrid(items: result.candidates) { anime in
+                        Poster(title: anime.name, imageURL: anime.coverURL, subtitle: anime.info("Stagione"))
                     }
-                    .padding(24)
                 }
             }
         }

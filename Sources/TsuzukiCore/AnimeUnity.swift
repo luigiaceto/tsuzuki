@@ -191,7 +191,8 @@ public struct AnimeUnity: Sendable {
             InfoItem(label: "Genere", value: names("genres")),
             InfoItem(label: "Voto", value: str(data["score"])),
             InfoItem(label: "Durata", value: runtime.isEmpty ? "" : "\(runtime) min"),
-            InfoItem(label: "Episodi", value: str(data["total_episodes"]).isEmpty ? "??" : str(data["total_episodes"])),
+            // AnimeUnity says 0 when the total is not known yet
+            InfoItem(label: "Episodi", value: ["", "0"].contains(str(data["total_episodes"])) ? "" : str(data["total_episodes"])),
             InfoItem(label: "Trama", value: str(data["plot"])),
         ].filter { !$0.value.isEmpty }
         let images = data["images"] as? [String: Any] ?? [:]

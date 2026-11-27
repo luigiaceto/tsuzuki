@@ -23,65 +23,156 @@ struct AnimeDetailContent: View {
     var body: some View {
         let entry = model.entry(anime.ref)
         let current = entry?.currentEpisode ?? "0"
-        // the overview may point at an episode the site hides: fall back to the next one it lists
-        let nextNum = anime.overview(current: current).next
-        let next = anime.episode(nextNum) ?? anime.episodes.first { episodeValue($0.num) > episodeValue(current) } ?? anime.episodes.last
+        let next = anime.nextPlayable(after: current, latest: model.latest)
+        let stats = ["Voto", "Episodi", "Stagione", "Durata", "Studio"].map { ($0, anime.info($0)) }.filter { !$0.1.isEmpty }
 
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                HStack(alignment: .top, spacing: 24) {
-                    Poster(title: "", imageURL: anime.coverURL).frame(width: 150)
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(anime.name).font(.largeTitle.bold()).textSelection(.enabled)
-                        Text(anime.status.rawValue).foregroundStyle(.secondary)
-                        HStack {
-                            if let ep = next {
-                                Button(current == "0" ? "Guarda ep. \(ep.num)" : "Riprendi ep. \(ep.num)", systemImage: "play.fill") {
+            VStack(alignment: .leading, spacing: 32) {
+                // banner behind, poster and title overlapping its lower edge
+                ZStack(alignment: .bottomLeading) {
+                    RemoteImage(url: anime.heroImage)
+                        .frame(height: 300)
+                        .frame(maxWidth: .infinity)
+                        .blur(radius: anime.bannerURL.isEmpty ? 30 : 0)
+                        .clipped()
+                .backgroundExtensionEffect() // the banner continues, mirrored, under the glass sidebar
+                        .overlay(LinearGradient(colors: [Theme.background.opacity(0.2), Theme.background], startPoint: .top, endPoint: .bottom))
+                    HStack(alignment: .bottom, spacing: 28) {
+                        RemoteImage(url: anime.coverURL)
+                            .frame(width: 190, height: 276)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.1)))
+                            .shadow(color: .black.opacity(0.5), radius: 24, y: 12)
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 8) {
+                                Tag(text: anime.status.rawValue, highlighted: anime.status == .ongoing)
+                                if !anime.info("Categoria").isEmpty { Tag(text: anime.info("Categoria")) }
+                                if anime.language != AnimeUnity.originalLanguage { Tag(text: "Doppiato") }
+                            }
+                            Text(anime.name).font(Theme.display(38, .heavy)).lineLimit(3).textSelection(.enabled)
+                                .shadow(color: .black.opacity(0.5), radius: 12)
+                            if !anime.info("Genere").isEmpty {
+                                Text(anime.info("Genere")).foregroundStyle(Theme.secondaryText)
+                            }
+                            HStack(spacing: 10) {
+                                if let ep = next {
+                                    Button {
+                                        openWindow(value: PlayRequest(anime: anime, episode: ep.num))
+                                    } label: {
+                                        Label(current == "0" ? "Guarda ep. \(ep.num)" : "Riprendi ep. \(ep.num)", systemImage: "play.fill")
+                                    }
+                                    .buttonStyle(PillButtonStyle(prominent: true))
+                                }
+                                let inWatchlist = entry?.inWatchlist ?? false
+                                Button { model.toggle(.watchlist, anime) } label: {
+                                    Label(inWatchlist ? "In watchlist" : "Aggiungi alla watchlist",
+                                          systemImage: inWatchlist ? "bookmark.fill" : "bookmark")
+                                }
+                                .buttonStyle(PillButtonStyle())
+                                let isFavorite = entry?.isFavorite ?? false
+                                Button { model.toggle(.favorites, anime) } label: {
+                                    Image(systemName: isFavorite ? "heart.fill" : "heart")
+                                        .foregroundStyle(isFavorite ? Theme.lavender : .white)
+                                }
+                                .buttonStyle(PillButtonStyle())
+                                .help(isFavorite ? "Togli dai preferiti" : "Aggiungi ai preferiti")
+                                .accessibilityLabel(isFavorite ? "Togli dai preferiti" : "Aggiungi ai preferiti")
+                            }
+                            .padding(.top, 4)
+                        }
+                        .padding(.bottom, 6)
+                    }
+                    .padding(.horizontal, 32)
+                    .offset(y: 110)
+                }
+                .padding(.bottom, 110)
+
+                VStack(alignment: .leading, spacing: 32) {
+                    if !stats.isEmpty {
+                        HStack(spacing: 0) {
+                            ForEach(stats, id: \.0) { label, value in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(value).font(Theme.display(17, .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                                    Text(label).font(.caption).foregroundStyle(Theme.secondaryText)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 14)
+                                if label != stats.last?.0 {
+                                    Divider().frame(height: 32).overlay(.white.opacity(0.08))
+                                }
+                            }
+                        }
+                        .background(Theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+
+                    if !anime.info("Trama").isEmpty {
+                        Text(anime.info("Trama")).font(.system(size: 14)).lineSpacing(4).foregroundStyle(.white.opacity(0.85))
+                            .textSelection(.enabled).frame(maxWidth: 760, alignment: .leading)
+                    }
+
+                    VStack(alignment: .leading, spacing: 14) {
+                        SectionHeader(title: "Episodi", detail: current == "0" ? "\(anime.episodes.count) disponibili"
+                                      : "visto fino all'ep. \(current), \(anime.episodes.count) disponibili")
+                        if anime.episodes.isEmpty {
+                            Text("AnimeUnity non ha ancora episodi per questo anime.").foregroundStyle(Theme.secondaryText)
+                        }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 10)], alignment: .leading, spacing: 10) {
+                            ForEach(anime.episodes) { ep in
+                                EpisodeTile(num: ep.num, watched: episodeValue(ep.num) <= episodeValue(current), isNext: ep == next) {
                                     openWindow(value: PlayRequest(anime: anime, episode: ep.num))
                                 }
-                                .buttonStyle(.borderedProminent)
-                            }
-                            Toggle("Watchlist", systemImage: "bookmark", isOn: Binding(
-                                get: { entry?.inWatchlist ?? false }, set: { _ in model.toggle(.watchlist, anime) }))
-                            Toggle("Preferiti", systemImage: "heart", isOn: Binding(
-                                get: { entry?.isFavorite ?? false }, set: { _ in model.toggle(.favorites, anime) }))
-                        }
-                        .toggleStyle(.button)
-                        Grid(alignment: .leading, verticalSpacing: 4) {
-                            ForEach(anime.info.filter { $0.label != "Trama" }, id: \.label) { item in
-                                GridRow {
-                                    Text(item.label).foregroundStyle(.secondary)
-                                    Text(item.value)
-                                }
                             }
                         }
-                        .font(.callout)
                     }
                 }
-                if !anime.info("Trama").isEmpty {
-                    Text(anime.info("Trama")).textSelection(.enabled).frame(maxWidth: 720, alignment: .leading)
-                }
-                Text("Episodi").font(.title2.bold())
-                if anime.episodes.isEmpty {
-                    Text("Nessun episodio disponibile.").foregroundStyle(.secondary)
-                }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 8)], alignment: .leading, spacing: 8) {
-                    ForEach(anime.episodes) { ep in
-                        let watched = episodeValue(ep.num) <= episodeValue(current)
-                        Button {
-                            openWindow(value: PlayRequest(anime: anime, episode: ep.num))
-                        } label: {
-                            Text(ep.num).frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(ep == next ? .accentColor : nil)
-                        .opacity(watched ? 0.5 : 1)
-                        .accessibilityLabel("Episodio \(ep.num)\(watched ? ", visto" : "")")
-                    }
-                }
+                .padding(.horizontal, 32)
             }
-            .padding(24)
+            .padding(.bottom, 32)
         }
+        .ignoresSafeArea(edges: .top)
+        .toolbar(removing: .title)
+    }
+}
+
+struct Tag: View {
+    let text: String
+    var highlighted = false
+
+    var body: some View {
+        Text(text).font(.caption.weight(.semibold))
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(highlighted ? AnyShapeStyle(Theme.accent.opacity(0.35)) : AnyShapeStyle(.white.opacity(0.1)), in: Capsule())
+            .foregroundStyle(highlighted ? Theme.lavender : .white)
+    }
+}
+
+/// Watched episodes recede, the next one to watch is filled purple.
+struct EpisodeTile: View {
+    let num: String
+    let watched: Bool
+    let isNext: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if watched { Image(systemName: "checkmark").font(.caption2.weight(.bold)) }
+                if isNext { Image(systemName: "play.fill").font(.caption2) }
+                Text(num).font(Theme.display(15, .semibold)).monospacedDigit()
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .foregroundStyle(isNext ? .white : watched ? Theme.secondaryText : .white)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(isNext ? Theme.accent : hovering ? Theme.surfaceHigh : Theme.surface.opacity(watched ? 0.5 : 1))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityLabel("Episodio \(num)\(watched ? ", visto" : "")\(isNext ? ", il prossimo" : "")")
     }
 }
 

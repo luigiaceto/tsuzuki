@@ -26,7 +26,7 @@ AnimeUnity cambia dominio spesso: l'indirizzo si cambia in **Tsuzuki → Imposta
 
 ## Compilare
 
-Serve Xcode (o i Command Line Tools) con Swift 6, macOS 15 o successivo.
+Serve Xcode (o i Command Line Tools) con Swift 6.2, macOS 26 (Tahoe) o successivo: l'interfaccia usa Liquid Glass.
 
 ```bash
 ./scripts/bundle.sh          # crea build/Tsuzuki.app
