@@ -1,15 +1,32 @@
+<div align="center">
+
+<img src="img/icon.png" width="128" alt="Icona di Tsuzuki: un gatto bianco su sfondo viola con una barra di avanzamento">
+
 # Tsuzuki
 
-App nativa macOS (SwiftUI) per guardare anime da AnimeUnity e tenere il segno di dove sei arrivato.
+**Anime in un'app nativa per Mac, che ricorda dove sei arrivato.**
+
+Cerca, segui le uscite della stagione e riprendi dall'episodio giusto, nel player di Apple.
 Tsuzuki (続き) significa "il seguito".
+
+[![macOS 26+](https://img.shields.io/badge/macOS-26%2B-000000?logo=apple&logoColor=white)](#compilare)
+[![Swift SwiftUI](https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white)](#sviluppo)
+[![Release](https://img.shields.io/github/v/release/luigiaceto/tsuzuki?label=release&color=9D6BFF)](https://github.com/luigiaceto/tsuzuki/releases)
+[![Licenza GPL-3.0](https://img.shields.io/github/license/luigiaceto/tsuzuki?label=licenza&color=2B2247)](LICENSE)
+
+</div>
+
+![Home di Tsuzuki con l'anime da riprendere e la fila Continua a guardare](img/home.png)
+
+![Pagina Stagionali con gli anime della stagione da AniList](img/stagionali.png)
 
 ## Funzioni
 
 - **Home**: "Continua a guardare" (watchlist con badge *Nuovo episodio*) e ultime uscite.
-- **Cerca** su AnimeUnity, sub e doppiaggio come schede separate.
+- **Cerca** anime, sub e doppiaggio come schede separate.
 - **Scheda anime**: info, trama, episodi, watchlist e preferiti, "Riprendi ep. N".
 - **Player integrato** (AVPlayer) in una finestra separata, con episodio precedente/successivo.
-- **Stagionali, Popolari, Top 100** da AniList, abbinati in automatico alla scheda AnimeUnity.
+- **Stagionali, Popolari, Top 100** da AniList, abbinati in automatico alla scheda dell'anime.
 - La watchlist controlla i nuovi episodi al massimo ogni 6 ore per anime.
 
 ## Dati
@@ -22,7 +39,7 @@ Tsuzuki è indipendente e ha un database tutto suo:
 
 Lo schema ha una versione (`PRAGMA user_version`): i cambi futuri si migrano all'avvio, senza resettare il database.
 
-AnimeUnity cambia dominio spesso: l'indirizzo si cambia in **Tsuzuki → Impostazioni** (⌘,).
+L'indirizzo della sorgente video si cambia in **Tsuzuki → Impostazioni** (⌘,).
 
 ## Compilare
 
@@ -33,19 +50,27 @@ Serve Xcode (o i Command Line Tools) con Swift 6.2, macOS 26 (Tahoe) o successiv
 open build/Tsuzuki.app
 ```
 
-L'app non è firmata con un account sviluppatore: per copiarla su un altro Mac, aprila la prima volta con tasto destro → Apri.
+## Distribuire
+
+```bash
+./scripts/dmg.sh             # crea build/Tsuzuki.dmg
+```
+
+Chi lo riceve apre il `.dmg` e trascina Tsuzuki su *Applicazioni*. Serve un Mac con Apple Silicon e macOS 26 o successivo.
+
+L'app non è firmata con un account sviluppatore, quindi al primo avvio macOS la blocca. Per aprirla: **Impostazioni di Sistema → Privacy e sicurezza**, in fondo alla pagina premi **Apri comunque** accanto a Tsuzuki. Serve solo la prima volta.
 
 ## Sviluppo
 
 ```bash
 swift build
 swift test                               # test offline
-TSUZUKI_LIVE=1 swift test --filter Live  # test contro AnimeUnity e AniList veri
+TSUZUKI_LIVE=1 swift test --filter Live  # test contro i siti veri
 TSUZUKI_DB=/tmp/dev.sqlite3 swift run    # avvia l'app con un database di prova
 ```
 
 Il progetto si apre anche in Xcode: `open Package.swift`.
 
-- `Sources/TsuzukiCore/`: modello (`Anime.swift`), AnimeUnity, AniList e abbinamento, database (`Store.swift`).
+- `Sources/TsuzukiCore/`: modello (`Anime.swift`), sorgente video, AniList e abbinamento, database (`Store.swift`).
 - `Sources/Tsuzuki/`: interfaccia SwiftUI e player.
 - `Tests/TsuzukiCoreTests/`: test (Swift Testing).
