@@ -2,7 +2,7 @@
 
 <img src="img/icon.png" width="128" alt="Icona di Tsuzuki: un gatto bianco su sfondo viola con una barra di avanzamento">
 
-# Tsuzuki
+# Tsuzuki 🇮🇹
 
 **Anime in un'app nativa per Mac, che ricorda dove sei arrivato.**
 
