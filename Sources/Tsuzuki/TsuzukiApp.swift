@@ -18,8 +18,9 @@ struct TsuzukiApp: App {
         }
         .defaultSize(width: 1280, height: 820)
         .windowStyle(.hiddenTitleBar)
-        // one player window: a new episode replaces the one playing instead of opening a second video
-        Window("Player", id: "player") {
+        // a WindowGroup (a `Window` scene can't go full screen) opened always with the same value:
+        // SwiftUI brings that window back instead of opening a second video, and a new episode replaces the one playing
+        WindowGroup("Player", id: PlayerWindow.id, for: PlayerWindow.self) { _ in
             if let request = model.nowPlaying {
                 PlayerView(request: request).environment(model).tint(Theme.accent).preferredColorScheme(.dark)
             }
@@ -30,6 +31,12 @@ struct TsuzukiApp: App {
             SettingsView().tint(Theme.accent)
         }
     }
+}
+
+/// The value the player window is opened with: always the same, so there is only one.
+enum PlayerWindow: String, Codable, Hashable {
+    case only
+    static let id = "player"
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {

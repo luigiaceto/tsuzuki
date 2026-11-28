@@ -92,7 +92,7 @@ struct HeroView: View {
                     if let ep = anime.nextPlayable(after: current, latest: model.latest) {
                         Button {
                             model.nowPlaying = PlayRequest(anime: anime, episode: ep.num)
-                            openWindow(id: "player")
+                            openWindow(id: PlayerWindow.id, value: PlayerWindow.only)
                         } label: {
                             Label(current == "0" ? "Guarda ep. \(ep.num)" : "Riprendi ep. \(ep.num)", systemImage: "play.fill")
                         }

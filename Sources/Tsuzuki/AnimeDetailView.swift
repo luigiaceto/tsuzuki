@@ -58,7 +58,7 @@ struct AnimeDetailContent: View {
                                 if let ep = next {
                                     Button {
                                         model.nowPlaying = PlayRequest(anime: anime, episode: ep.num)
-                                        openWindow(id: "player")
+                                        openWindow(id: PlayerWindow.id, value: PlayerWindow.only)
                                     } label: {
                                         Label(current == "0" ? "Guarda ep. \(ep.num)" : "Riprendi ep. \(ep.num)", systemImage: "play.fill")
                                     }
@@ -122,7 +122,7 @@ struct AnimeDetailContent: View {
                             ForEach(anime.episodes) { ep in
                                 EpisodeTile(num: ep.num, watched: episodeValue(ep.num) <= episodeValue(current), isNext: ep == next) {
                                     model.nowPlaying = PlayRequest(anime: anime, episode: ep.num)
-                                    openWindow(id: "player")
+                                    openWindow(id: PlayerWindow.id, value: PlayerWindow.only)
                                 }
                             }
                         }
