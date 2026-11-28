@@ -42,8 +42,10 @@ struct RemoteImage: View {
                     LinearGradient(colors: [Theme.surfaceHigh, Theme.surface], startPoint: .top, endPoint: .bottom)
                 }
             }
+            .allowsHitTesting(false) // the filled image overflows its frame: it must not catch the pointer of the neighbor cards
         }
         .clipped()
+        .contentShape(Rectangle()) // clipped() only hides the overflow; this keeps hover and clicks inside the frame
     }
 }
 
