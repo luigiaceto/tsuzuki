@@ -16,7 +16,7 @@ struct TsuzukiApp: App {
                 .preferredColorScheme(.dark)
                 .containerBackground(Theme.background, for: .window)
         }
-        .defaultSize(width: 1280, height: 820)
+        .defaultSize(width: 990, height: 700) // 210 sidebar + 4 posters a row (4×160 + 3×22 + 2×32 = 770) + a little air
         .windowStyle(.hiddenTitleBar)
         // a WindowGroup (a `Window` scene can't go full screen) opened always with the same value:
         // SwiftUI brings that window back instead of opening a second video, and a new episode replaces the one playing

@@ -12,18 +12,18 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             List {
-                SidebarRow(title: "Home", icon: "house.fill", item: .home, selection: $section)
+                SidebarRow(title: "Home", icon: "house.fill", item: .home, selection: $section, top: 16) // space below the window buttons
                 SidebarRow(title: "Cerca", icon: "magnifyingglass", item: .search, selection: $section)
-                Section("La tua libreria") {
+                Section {
                     SidebarRow(title: "Watchlist", icon: "bookmark.fill", item: .watchlist, selection: $section,
                                count: model.watchlist.count)
                     SidebarRow(title: "Preferiti", icon: "heart.fill", item: .favorites, selection: $section)
-                }
-                Section("Scopri") {
+                } header: { SidebarHeader(title: "La tua libreria") }
+                Section {
                     SidebarRow(title: "Stagionali", icon: "calendar", item: .seasonal, selection: $section)
                     SidebarRow(title: "Popolari", icon: "flame.fill", item: .ranking(.popular), selection: $section)
                     SidebarRow(title: "Top 100", icon: "trophy.fill", item: .ranking(.top), selection: $section)
-                }
+                } header: { SidebarHeader(title: "Scopri") }
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210)
             .safeAreaInset(edge: .bottom) {
@@ -72,6 +72,8 @@ struct SidebarRow: View {
     let item: SidebarItem
     @Binding var selection: SidebarItem
     var count = 0
+    /// Space above the row: the sidebar ignores content margins on its list.
+    var top: CGFloat = 0
 
     var body: some View {
         let selected = selection == item
@@ -91,8 +93,18 @@ struct SidebarRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padding(.top, top) // outside the button: a row inset would also add the space below it
         .listRowInsets(EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8))
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Section title lined up with the left edge of the rows' purple highlight.
+struct SidebarHeader: View {
+    let title: String
+
+    var body: some View {
+        Text(title).padding(.leading, 10)
     }
 }
 
