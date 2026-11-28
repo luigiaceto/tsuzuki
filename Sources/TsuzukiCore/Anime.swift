@@ -33,7 +33,6 @@ public struct Anime: Codable, Hashable, Sendable, Identifiable {
     /// "4851" is the Japanese audio with Italian subs, "4851-ita" the Italian dub.
     public var ref: String
     public var name: String
-    public var anilistID: Int = 0
     public var status: AnimeStatus = .unknown
     public var info: [InfoItem] = []
     public var coverURL: String = ""
@@ -84,5 +83,19 @@ public struct Anime: Codable, Hashable, Sendable, Identifiable {
         if let c = Int(current), let l = Int(last), c + 1 <= l { candidates.append(String(c + 1)) }
         let next = candidates.filter { episodeValue($0) > cur }.min { episodeValue($0) < episodeValue($1) } ?? current
         return (last, next)
+    }
+
+    /// The episode to play after `current`, skipping numbers the site hides.
+    public func nextPlayable(after current: String, latest: [Anime] = []) -> Episode? {
+        episode(overview(current: current, latest: latest).next)
+            ?? episodes.first { episodeValue($0.num) > episodeValue(current) }
+            ?? episodes.last
+    }
+
+    /// How many listed episodes come after `current`, including releases only the home page knows about yet.
+    public func remaining(after current: String, latest: [Anime] = []) -> Int {
+        var nums = Set(episodes.map(\.num))
+        for other in latest where other.ref == ref { nums.formUnion(other.episodes.map(\.num)) }
+        return nums.filter { episodeValue($0) > episodeValue(current) }.count
     }
 }

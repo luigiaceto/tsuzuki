@@ -5,7 +5,6 @@ public struct ListedAnime: Hashable, Sendable, Identifiable {
     public var title: String
     public var titles: [String]
     public var coverURL: String
-    public var episodes: Int
     public var genres: [String]
     public var averageScore: Int
     public var id: Int { anilistID }
@@ -34,13 +33,13 @@ public enum Season: String, CaseIterable, Sendable {
     }
 }
 
-public enum Ranking: String, CaseIterable, Sendable {
+public enum Ranking: String, Sendable {
     case popular = "TRENDING_DESC", top = "SCORE_DESC"
     public var label: String { self == .popular ? "Popolari" : "Top 100" }
 }
 
 public enum AniList {
-    static let fields = "id title { romaji english native } synonyms coverImage { large extraLarge } episodes genres averageScore isAdult"
+    static let fields = "id title { romaji english native } synonyms coverImage { large extraLarge } genres averageScore isAdult"
 
     public static func seasonal(year: Int, season: Season) async throws -> [ListedAnime] {
         let query = """
@@ -90,7 +89,6 @@ public enum AniList {
             title: [english, romaji, native].first { !$0.isEmpty } ?? "",
             titles: [english, romaji] + ((m["synonyms"] as? [String]) ?? []) + [native],
             coverURL: str(cover["extraLarge"]).isEmpty ? str(cover["large"]) : str(cover["extraLarge"]),
-            episodes: Int(str(m["episodes"])) ?? 0,
             genres: Array(genres.prefix(3)),
             averageScore: Int(str(m["averageScore"])) ?? 0
         )
@@ -121,14 +119,19 @@ func titleVariants(_ title: String, includeBase: Bool = true) -> [String] {
 
 public enum Matching {
     /// Best AnimeUnity candidates for an AniList entry, and the confident match if there is one.
-    public static func match(_ listed: ListedAnime, provider: AnimeUnity) async -> (best: Anime?, candidates: [Anime]) {
+    /// Throws only when every search failed: then AnimeUnity is down or moved, not missing this anime.
+    public static func match(_ listed: ListedAnime, provider: AnimeUnity) async throws -> (best: Anime?, candidates: [Anime]) {
         var found: [Anime] = []
+        var failure: Error?, anySucceeded = false
         for title in listed.searchTitles.prefix(5) {
-            for anime in (try? await provider.search(title)) ?? [] where !found.contains(where: { $0.animeUnityID == anime.animeUnityID }) {
+            let results: [Anime]
+            do { results = try await provider.search(title); anySucceeded = true } catch { failure = error; continue }
+            for anime in results where !found.contains(where: { $0.animeUnityID == anime.animeUnityID }) {
                 found.append(anime) // sub and dub are the same show: the sub comes first and stays
             }
             if found.contains(where: { score($0, listed) >= 1 }) { break }
         }
+        if !anySucceeded, let failure { throw failure }
         let ranked = Array(found.sorted { score($0, listed) > score($1, listed) }.prefix(6))
         guard let best = ranked.first else { return (nil, []) }
         let bestScore = score(best, listed), second = ranked.count > 1 ? score(ranked[1], listed) : 0

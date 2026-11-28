@@ -10,6 +10,8 @@ final class AppModel {
     var entries: [LibraryEntry] = []
     var latest: [Anime] = []
     var error: String?
+    /// What the single player window shows: setting it replaces the episode already playing.
+    var nowPlaying: PlayRequest?
 
     var provider: AnimeUnity {
         AnimeUnity(baseURL: UserDefaults.standard.string(forKey: "baseURL") ?? AnimeUnity.defaultBaseURL)
@@ -66,10 +68,23 @@ final class AppModel {
                 let fresh = try await provider.load(item.anime)
                 try store?.refreshed(oldRef: item.anime.ref, fresh)
             } catch {
+                // leaving Home cancels the refresh: those anime were not checked, so don't mark them
+                if Task.isCancelled { break }
                 try? store?.markChecked(item.anime.ref)
             }
         }
         if !stale.isEmpty { reload() }
+    }
+
+    /// AniList lists don't change while the app is open: each is fetched once per session,
+    /// so browsing seasons is instant and stays under AniList's requests-per-minute limit.
+    private var aniListLists: [String: [ListedAnime]] = [:]
+
+    func aniList(_ key: String, fetch: () async throws -> [ListedAnime]) async throws -> [ListedAnime] {
+        if let cached = aniListLists[key] { return cached }
+        let fresh = try await fetch()
+        aniListLists[key] = fresh
+        return fresh
     }
 
     private func attempt(_ body: () throws -> Void) {
@@ -77,8 +92,8 @@ final class AppModel {
     }
 }
 
-/// What the player window is opened with.
-struct PlayRequest: Codable, Hashable {
+/// An episode to play in the player window.
+struct PlayRequest: Hashable {
     var anime: Anime
     var episode: String
 }

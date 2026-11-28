@@ -57,7 +57,8 @@ struct AnimeDetailContent: View {
                             HStack(spacing: 10) {
                                 if let ep = next {
                                     Button {
-                                        openWindow(value: PlayRequest(anime: anime, episode: ep.num))
+                                        model.nowPlaying = PlayRequest(anime: anime, episode: ep.num)
+                                        openWindow(id: "player")
                                     } label: {
                                         Label(current == "0" ? "Guarda ep. \(ep.num)" : "Riprendi ep. \(ep.num)", systemImage: "play.fill")
                                     }
@@ -120,7 +121,8 @@ struct AnimeDetailContent: View {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 10)], alignment: .leading, spacing: 10) {
                             ForEach(anime.episodes) { ep in
                                 EpisodeTile(num: ep.num, watched: episodeValue(ep.num) <= episodeValue(current), isNext: ep == next) {
-                                    openWindow(value: PlayRequest(anime: anime, episode: ep.num))
+                                    model.nowPlaying = PlayRequest(anime: anime, episode: ep.num)
+                                    openWindow(id: "player")
                                 }
                             }
                         }
@@ -178,7 +180,7 @@ struct EpisodeTile: View {
 
 struct PlayerView: View {
     @Environment(AppModel.self) private var model
-    @State var request: PlayRequest
+    let request: PlayRequest
     @State private var player: AVPlayer?
     @State private var error: String?
 
@@ -200,15 +202,15 @@ struct PlayerView: View {
         .navigationTitle("\(request.anime.name) · Ep. \(request.episode)")
         .toolbar {
             Button("Episodio precedente", systemImage: "backward.end.fill") {
-                if let index { request.episode = episodes[index - 1].num }
+                if let index { model.nowPlaying?.episode = episodes[index - 1].num }
             }
             .disabled((index ?? 0) <= 0)
             Button("Episodio successivo", systemImage: "forward.end.fill") {
-                if let index { request.episode = episodes[index + 1].num }
+                if let index { model.nowPlaying?.episode = episodes[index + 1].num }
             }
             .disabled(index.map { $0 >= episodes.count - 1 } ?? true)
         }
-        .task(id: request.episode) { await play() }
+        .task(id: request) { await play() }
         .onDisappear { player?.pause() }
     }
 
@@ -234,10 +236,16 @@ struct PlayerView: View {
                 guard !Task.isCancelled else { player.pause(); return }
                 if item.status == .readyToPlay {
                     self.player = player
-                    model.saveProgress(request.anime, episode: episode.num)
-                    // keep watching: a source can still fail mid-episode
+                    // keep watching: a source can still fail mid-episode, and progress is saved
+                    // only once most of the episode is seen, so a misclick doesn't move the mark
+                    var saved = false
                     while !Task.isCancelled {
                         try? await Task.sleep(for: .seconds(1))
+                        let duration = item.duration.seconds
+                        if !saved, duration.isFinite, duration > 0, player.currentTime().seconds / duration >= 0.85 {
+                            model.saveProgress(request.anime, episode: episode.num)
+                            saved = true
+                        }
                         if item.status == .failed {
                             self.player = nil
                             error = "Riproduzione interrotta: \(item.error?.localizedDescription ?? "errore sconosciuto")"

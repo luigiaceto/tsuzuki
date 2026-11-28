@@ -18,12 +18,14 @@ struct TsuzukiApp: App {
         }
         .defaultSize(width: 1280, height: 820)
         .windowStyle(.hiddenTitleBar)
-        WindowGroup("Player", for: PlayRequest.self) { $request in
-            if let request {
+        // one player window: a new episode replaces the one playing instead of opening a second video
+        Window("Player", id: "player") {
+            if let request = model.nowPlaying {
                 PlayerView(request: request).environment(model).tint(Theme.accent).preferredColorScheme(.dark)
             }
         }
         .defaultSize(width: 1280, height: 720)
+        .restorationBehavior(.disabled) // after a relaunch there is nothing to play
         Settings {
             SettingsView().tint(Theme.accent)
         }

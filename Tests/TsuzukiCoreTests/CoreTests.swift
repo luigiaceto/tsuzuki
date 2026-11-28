@@ -42,12 +42,14 @@ func makeAnime(_ ref: String = "4851", episodes: [String] = ["1", "2", "3"]) -> 
     #expect(AnimeUnity.anime(data, language: "ita").ref == "4851-ita")
 }
 
-@Test func streamURLsFromEmbedPage() {
+@Test func downloadURLFromEmbedPage() {
     let html = #"""
     <script>window.downloadUrl = 'https:\/\/vix-content.net\/download\/1?token=a&amp;expires=2';</script>
     <video src="https://cdn.example/x.mp4"></video>
     """#
-    #expect(AnimeUnity.streamURLs(html) == ["https://vix-content.net/download/1?token=a&expires=2", "https://cdn.example/x.mp4"])
+    #expect(AnimeUnity.downloadURL(html) == "https://vix-content.net/download/1?token=a&expires=2")
+    // ads, analytics and other links on the page are never used as a video source
+    #expect(AnimeUnity.downloadURL(#"<video src="https://cdn.example/x.mp4"></video>"#) == nil)
 }
 
 @Test func hlsURLFromEmbedPage() {
@@ -90,12 +92,12 @@ func makeAnime(_ ref: String = "4851", episodes: [String] = ["1", "2", "3"]) -> 
     #expect(Matching.similarity("abc", "") == 0)
     #expect(Matching.normalize("Frieren: Beyond (ITA)") == "frieren beyond")
     let listed = ListedAnime(anilistID: 1, title: "Frieren", titles: ["Frieren: Beyond Journey's End"], coverURL: "",
-                             episodes: 28, genres: [], averageScore: 90)
+                             genres: [], averageScore: 90)
     #expect(Matching.score(Anime(ref: "1", name: "Frieren: Beyond Journey's End"), listed) == 1)
 
     // a later season must prefer "X 3" over the first season "X"
     let season3 = ListedAnime(anilistID: 2, title: "The Apothecary Diaries Season 3", titles: ["The Apothecary Diaries Season 3"],
-                              coverURL: "", episodes: 0, genres: [], averageScore: 0)
+                              coverURL: "", genres: [], averageScore: 0)
     #expect(Matching.score(Anime(ref: "7770", name: "The Apothecary Diaries 3"), season3) == 1)
     #expect(Matching.score(Anime(ref: "4934", name: "The Apothecary Diaries"), season3) < 1)
     #expect(season3.searchTitles.contains("The Apothecary Diaries"))
@@ -127,4 +129,41 @@ func makeAnime(_ ref: String = "4851", episodes: [String] = ["1", "2", "3"]) -> 
 
     // reopening the same file keeps everything
     #expect(try Store(url: url).entries().count == 1)
+}
+
+@MainActor @Test func progressOnlyMovesForward() throws {
+    let url = FileManager.default.temporaryDirectory.appending(path: "tsuzuki-\(UUID()).sqlite3")
+    defer { try? FileManager.default.removeItem(at: url) }
+    let store = try Store(url: url)
+    let anime = makeAnime(episodes: ["1", "2", "3", "10", "12"])
+
+    try store.saveProgress(anime, episode: "12")
+    try store.saveProgress(anime, episode: "3") // rewatching an older scene
+    #expect(try store.entry("4851")?.currentEpisode == "12")
+    try store.saveProgress(anime, episode: "10") // "10" > "3" as text would be wrong, as numbers it is still behind 12
+    #expect(try store.entry("4851")?.currentEpisode == "12")
+}
+
+@Test func invalidBaseURLThrowsInsteadOfCrashing() async {
+    // typed in Settings: a space or a stray character must give an error, not crash the app
+    let provider = AnimeUnity(baseURL: "https://anime unity.cx")
+    await #expect(throws: ProviderError.self) { try await provider.search("frieren") }
+    await #expect(throws: ProviderError.self) { try await provider.load(Anime(ref: "4851", name: "Frieren")) }
+}
+
+@Test func nextPlayableSkipsHiddenEpisodes() {
+    // the site lists only 1 and 12 (2-11 hidden): after 1 the next playable is 12, not the missing 2
+    let anime = makeAnime(episodes: ["1", "12"])
+    #expect(anime.nextPlayable(after: "0")?.num == "1")
+    #expect(anime.nextPlayable(after: "1")?.num == "12")
+    #expect(anime.nextPlayable(after: "12")?.num == "12") // finished: the last one, to rewatch
+    #expect(makeAnime(episodes: []).nextPlayable(after: "0") == nil)
+}
+
+@Test func remainingCountsListedEpisodesAfterCurrent() {
+    let anime = makeAnime(episodes: ["1", "2", "12"])
+    #expect(anime.remaining(after: "1") == 2)
+    #expect(anime.remaining(after: "12") == 0)
+    // a release the home page already shows counts too
+    #expect(anime.remaining(after: "12", latest: [makeAnime(episodes: ["13"])]) == 1)
 }

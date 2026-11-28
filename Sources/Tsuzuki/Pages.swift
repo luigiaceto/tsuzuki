@@ -2,13 +2,6 @@ import SwiftUI
 import TsuzukiCore
 
 extension Anime {
-    /// The episode to play after `current`, skipping numbers the site hides.
-    func nextPlayable(after current: String, latest: [Anime] = []) -> Episode? {
-        episode(overview(current: current, latest: latest).next)
-            ?? episodes.first { episodeValue($0.num) > episodeValue(current) }
-            ?? episodes.last
-    }
-
     var heroImage: String { bannerURL.isEmpty ? coverURL : bannerURL }
 }
 
@@ -16,7 +9,7 @@ struct HomeView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let watching = model.watchlist.filter { $0.currentEpisode != "0" }
+        let watching = model.watchlist.filter { $0.isWatching(latest: model.latest) }
         ScrollView {
             VStack(alignment: .leading, spacing: 36) {
                 if let entry = watching.first {
@@ -98,7 +91,8 @@ struct HeroView: View {
                 HStack(spacing: 10) {
                     if let ep = anime.nextPlayable(after: current, latest: model.latest) {
                         Button {
-                            openWindow(value: PlayRequest(anime: anime, episode: ep.num))
+                            model.nowPlaying = PlayRequest(anime: anime, episode: ep.num)
+                            openWindow(id: "player")
                         } label: {
                             Label(current == "0" ? "Guarda ep. \(ep.num)" : "Riprendi ep. \(ep.num)", systemImage: "play.fill")
                         }
@@ -131,16 +125,13 @@ struct ContinueCard: View {
                 .overlay(alignment: .bottomLeading) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(label.text).font(Theme.display(13, .semibold))
-                        Capsule().fill(.white.opacity(0.2)).frame(height: 4)
-                            .overlay(alignment: .leading) {
-                                Capsule().fill(Theme.accent).frame(width: 276 * entry.progress(latest: model.latest), height: 4)
-                            }
+                        ProgressBar(value: entry.progress(latest: model.latest), height: 4)
                     }
                     .padding(12)
                 }
                 .overlay(alignment: .topTrailing) {
-                    if label.isNew {
-                        Text("Nuovo episodio").font(.caption2.weight(.bold)).padding(.horizontal, 8).padding(.vertical, 4)
+                    if let badge = label.badge {
+                        Text(badge).font(.caption2.weight(.bold)).padding(.horizontal, 8).padding(.vertical, 4)
                             .background(Theme.accent, in: Capsule()).padding(10)
                     }
                 }
@@ -163,7 +154,7 @@ struct LibraryGrid: View {
             let entry = model.entry(anime.ref)
             let label = entry?.progressLabel(latest: model.latest)
             Poster(title: anime.name, imageURL: anime.coverURL, subtitle: anime.status.rawValue,
-                   badge: label?.isNew == true ? "Nuovo" : nil, corner: label?.text,
+                   badge: label?.badge, corner: label?.text,
                    progress: entry.map { $0.currentEpisode == "0" ? 0 : $0.progress(latest: model.latest) })
         }
     }
@@ -192,6 +183,7 @@ struct LibraryView: View {
 struct SearchView: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
+    @State private var submitted = ""
     @State private var results: [Anime]?
     @State private var error: String?
     @FocusState private var focused: Bool
@@ -204,7 +196,7 @@ struct SearchView: View {
                     .textFieldStyle(.plain)
                     .font(.system(size: 16))
                     .focused($focused)
-                    .onSubmit(search)
+                    .onSubmit { submitted = query }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -215,7 +207,7 @@ struct SearchView: View {
             if let error {
                 ContentUnavailableView("Ricerca non riuscita", systemImage: "wifi.exclamationmark", description: Text(error))
             } else if let results, results.isEmpty {
-                ContentUnavailableView.search(text: query)
+                ContentUnavailableView.search(text: submitted)
             } else if let results {
                 PosterGrid(items: results) { anime in
                     Poster(title: anime.name, imageURL: anime.coverURL, subtitle: anime.info("Stagione"),
@@ -225,22 +217,28 @@ struct SearchView: View {
         }
         .navigationTitle("Cerca")
         .onAppear { focused = true }
-    }
-
-    private func search() {
-        Task {
+        // a new search cancels the previous one, so a slow old answer can't overwrite the new results
+        .task(id: submitted) {
+            guard !submitted.isEmpty else { return }
             error = nil
-            do { results = try await model.provider.search(query) } catch { self.error = error.localizedDescription }
+            do { results = try await model.provider.search(submitted) } catch {
+                if !Task.isCancelled { self.error = error.localizedDescription }
+            }
         }
     }
 }
 
 struct SeasonalView: View {
+    @Environment(AppModel.self) private var model
     @State private var current = Season.current()
 
     var body: some View {
         AniListGrid(title: "\(current.season.label) \(String(current.year))", subtitle: "Gli anime della stagione, dai più seguiti",
-                    load: { [current] in try await AniList.seasonal(year: current.year, season: current.season) }) {
+                    load: { [model, current] in
+                        try await model.aniList("\(current.year)-\(current.season)") {
+                            try await AniList.seasonal(year: current.year, season: current.season)
+                        }
+                    }) {
             GlassEffectContainer {
                 HStack(spacing: 8) {
                     Button { current = Season.adjacent(year: current.year, season: current.season, offset: -1) } label: {
@@ -265,12 +263,13 @@ extension AniListGrid where Actions == EmptyView {
 }
 
 struct RankingView: View {
+    @Environment(AppModel.self) private var model
     let ranking: Ranking
 
     var body: some View {
         AniListGrid(title: ranking.label,
                     subtitle: ranking == .popular ? "Gli anime di cui si parla di più adesso" : "I cento anime con il voto più alto su AniList",
-                    load: { [ranking] in try await AniList.ranked(ranking) })
+                    load: { [model, ranking] in try await model.aniList(ranking.rawValue) { try await AniList.ranked(ranking) } })
             .navigationTitle(ranking.label)
     }
 }
@@ -299,7 +298,7 @@ struct MatchView: View {
     let listed: ListedAnime
 
     var body: some View {
-        Loading(load: { [provider = model.provider, listed] in await Matching.match(listed, provider: provider) }) { result in
+        Loading(load: { [provider = model.provider, listed] in try await Matching.match(listed, provider: provider) }) { result in
             if let best = result.best {
                 AnimeDetailView(anime: best)
             } else if result.candidates.isEmpty {

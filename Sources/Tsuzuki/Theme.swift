@@ -49,6 +49,24 @@ struct RemoteImage: View {
     }
 }
 
+/// Thin purple bar for how far you got; follows the width it is given and keeps the value within 0...1.
+struct ProgressBar: View {
+    let value: Double
+    var height: CGFloat = 3
+
+    var body: some View {
+        Capsule().fill(.white.opacity(0.2)).frame(height: height)
+            .overlay(alignment: .leading) {
+                GeometryReader { geo in
+                    Capsule().fill(Theme.accent).frame(width: geo.size.width * min(max(value, 0), 1))
+                }
+            }
+            .accessibilityElement()
+            .accessibilityLabel("Avanzamento")
+            .accessibilityValue("\(Int(min(max(value, 0), 1) * 100)) per cento")
+    }
+}
+
 struct SectionHeader: View {
     let title: String
     var detail: String = ""

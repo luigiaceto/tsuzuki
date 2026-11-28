@@ -4,9 +4,9 @@
 
 # Tsuzuki 🇮🇹
 
-**Anime in un'app nativa per Mac, che ricorda dove sei arrivato.**
+**Guarda anime in un'app nativa per Mac senza nessuna pubblicità.**
 
-Cerca, segui le uscite della stagione e riprendi dall'episodio giusto, nel player di Apple.
+Cerca, segui le uscite della stagione e riprendi dall'episodio giusto, tutto in un'app minimale che ha solo quello che ti serve.
 Tsuzuki (続き) significa "il seguito".
 
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B-000000?logo=apple&logoColor=white)](#compilare)

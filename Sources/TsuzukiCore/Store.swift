@@ -7,7 +7,6 @@ public struct LibraryEntry: Hashable, Sendable, Identifiable {
     public var inWatchlist: Bool
     public var isFavorite: Bool
     public var episodesCheckedAt: Date
-    public var updatedAt: Date
     public var id: String { anime.ref }
 }
 
@@ -50,12 +49,12 @@ public final class Store {
 
     /// Most recently updated first.
     public func entries() throws -> [LibraryEntry] {
-        try query("SELECT ref, anime_json, current_episode, in_watchlist, is_favorite, episodes_checked_at, updated_at FROM library ORDER BY updated_at DESC", row: entry)
+        try query("SELECT ref, anime_json, current_episode, in_watchlist, is_favorite, episodes_checked_at FROM library ORDER BY updated_at DESC", row: entry)
             .compactMap { $0 }
     }
 
     public func entry(_ ref: String) throws -> LibraryEntry? {
-        try query("SELECT ref, anime_json, current_episode, in_watchlist, is_favorite, episodes_checked_at, updated_at FROM library WHERE ref = ?", [ref], row: entry)
+        try query("SELECT ref, anime_json, current_episode, in_watchlist, is_favorite, episodes_checked_at FROM library WHERE ref = ?", [ref], row: entry)
             .first ?? nil
     }
 
@@ -68,9 +67,12 @@ public final class Store {
         try run("UPDATE library SET \(list.rawValue) = ?, updated_at = ? WHERE ref = ?", [isOn ? 0 : 1, Date.now.timeIntervalSince1970, anime.ref])
     }
 
+    /// Progress only moves forward: rewatching an older episode keeps the mark where it was.
     public func saveProgress(_ anime: Anime, episode: String) throws {
+        let current = try entry(anime.ref)?.currentEpisode ?? "0"
         try upsert(anime)
-        try run("UPDATE library SET current_episode = ?, updated_at = ? WHERE ref = ?", [episode, Date.now.timeIntervalSince1970, anime.ref])
+        try run("UPDATE library SET current_episode = ?, updated_at = ? WHERE ref = ?",
+                [episodeValue(episode) > episodeValue(current) ? episode : current, Date.now.timeIntervalSince1970, anime.ref])
     }
 
     /// Fresh data from AnimeUnity; the ref may have changed (relink), so the row follows it.
@@ -106,8 +108,7 @@ public final class Store {
             currentEpisode: text(s, 2),
             inWatchlist: sqlite3_column_int(s, 3) != 0,
             isFavorite: sqlite3_column_int(s, 4) != 0,
-            episodesCheckedAt: Date(timeIntervalSince1970: sqlite3_column_double(s, 5)),
-            updatedAt: Date(timeIntervalSince1970: sqlite3_column_double(s, 6))
+            episodesCheckedAt: Date(timeIntervalSince1970: sqlite3_column_double(s, 5))
         )
     }
 

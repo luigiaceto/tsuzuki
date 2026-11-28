@@ -108,16 +108,17 @@ public struct AnimeUnity: Sendable {
         var request = URLRequest(url: embed)
         request.setValue("\(baseURL)/", forHTTPHeaderField: "Referer") // vixcloud answers 403 without it
         let html = try await fetchText(request)
-        // fallback: the first match is window.downloadUrl; later generic matches are ads, analytics, the bare playlist
-        let urls = [Self.hlsURL(html), Self.streamURLs(html).first].compactMap { $0.flatMap(URL.init(string:)) }
+        let urls = [Self.hlsURL(html), Self.downloadURL(html)].compactMap { $0.flatMap(URL.init(string:)) }
         guard !urls.isEmpty else { throw ProviderError("Link video non trovato nella pagina") }
         return urls
     }
 
     func getJSON(_ path: String, _ query: [String: String] = [:]) async throws -> [String: Any] {
-        var components = URLComponents(string: baseURL + path)!
+        // the base address is typed by the user in Settings: a typo must give an error, not a crash
+        guard var components = URLComponents(string: baseURL + path) else { throw Self.invalidBaseURL }
         if !query.isEmpty { components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) } }
-        var request = URLRequest(url: components.url!)
+        guard let url = components.url else { throw Self.invalidBaseURL }
+        var request = URLRequest(url: url)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let text = try await fetchText(request)
         guard let json = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else {
@@ -128,7 +129,8 @@ public struct AnimeUnity: Sendable {
 
     /// Site pages are Inertia: the data lives in the data-page attribute.
     func pageProps(_ path: String) async throws -> [String: Any] {
-        var request = URLRequest(url: URL(string: baseURL + path)!)
+        guard let url = URL(string: baseURL + path) else { throw Self.invalidBaseURL }
+        var request = URLRequest(url: url)
         request.setValue("text/html", forHTTPHeaderField: "Accept")
         let html = try await fetchText(request)
         guard let match = html.firstMatch(of: /data-page="([^"]*)"/),
@@ -148,6 +150,8 @@ public struct AnimeUnity: Sendable {
         }
         return String(decoding: data, as: UTF8.self)
     }
+
+    static let invalidBaseURL = ProviderError("Indirizzo AnimeUnity non valido: controllalo in Tsuzuki → Impostazioni")
 
     // MARK: parsing
 
@@ -179,7 +183,6 @@ public struct AnimeUnity: Sendable {
         let variant = (data["variants"] as? [[String: Any]] ?? []).first { str($0["language"]) == language } ?? [:]
         let count = str(variant["episodes_count"]).isEmpty ? str(data["total_episodes"]) : str(variant["episodes_count"])
         if !count.isEmpty { anime.lastEpisode = count }
-        if let id = Int(str(data["anilist_id"])) { anime.anilistID = id }
         let status = str(variant["status"]).isEmpty ? str(data["default_status"]) : str(variant["status"])
         anime.status = statuses[status] ?? .unknown
         let runtime = str(data["episode_runtime"])
@@ -217,23 +220,10 @@ public struct AnimeUnity: Sendable {
         return components.string
     }
 
-    static func streamURLs(_ html: String) -> [String] {
-        let patterns = [
-            #"window\.downloadUrl\s*=\s*["'](https?:\\?/\\?/[^"']+)["']"#,
-            #"(?:downloadUrl|file|source|src|url)\s*[:=]\s*["'](https?:\\?/\\?/[^"']+)["']"#,
-            #"data-(?:url|src|link)=["'](https?:\\?/\\?/[^"']+)["']"#,
-            #"["'](https?:\\?/\\?/[^"']+\.(?:mp4|m3u8)(?:\?[^"']*)?)["']"#,
-        ]
-        var urls: [String] = []
-        for pattern in patterns {
-            let regex = try! Regex(pattern).ignoresCase()
-            for match in html.matches(of: regex) {
-                guard let sub = match.output[1].substring else { continue }
-                let url = unescapeHTML(String(sub)).replacingOccurrences(of: "\\/", with: "/").trimmingCharacters(in: .whitespaces)
-                if !url.isEmpty, !urls.contains(url) { urls.append(url) }
-            }
-        }
-        return urls
+    /// The direct mp4 link, fallback when HLS is missing. Other links on the page are ads and analytics.
+    static func downloadURL(_ html: String) -> String? {
+        guard let match = html.firstMatch(of: /window\.downloadUrl\s*=\s*["'](https?:[^"']+)["']/) else { return nil }
+        return unescapeHTML(String(match.1)).replacingOccurrences(of: "\\/", with: "/").trimmingCharacters(in: .whitespaces)
     }
 }
 

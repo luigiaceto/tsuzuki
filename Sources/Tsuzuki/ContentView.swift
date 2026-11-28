@@ -122,12 +122,7 @@ struct Poster: View {
                         if let corner {
                             Text(corner).font(Theme.display(12, .semibold)).foregroundStyle(.white)
                         }
-                        if let progress {
-                            Capsule().fill(.white.opacity(0.2)).frame(height: 3)
-                                .overlay(alignment: .leading) {
-                                    Capsule().fill(Theme.accent).frame(width: 136 * min(max(progress, 0), 1), height: 3)
-                                }
-                        }
+                        if let progress { ProgressBar(value: progress, height: 3) }
                     }
                     .padding(12)
                 }
@@ -233,11 +228,17 @@ struct Loading<Value, Content: View>: View {
 }
 
 extension LibraryEntry {
-    func progressLabel(latest: [Anime] = []) -> (text: String, isNew: Bool) {
-        let (last, next) = anime.overview(current: currentEpisode, latest: latest)
-        if currentEpisode == "0" { return ("Da iniziare, \(last) episodi", false) }
-        let isNew = episodeValue(next) > episodeValue(currentEpisode)
-        return ("Ep. \(currentEpisode) di \(last)", isNew)
+    /// `badge` counts the episodes still to watch: "nuovo" would be wrong for a show that ended years ago.
+    func progressLabel(latest: [Anime] = []) -> (text: String, badge: String?) {
+        let last = anime.overview(current: currentEpisode, latest: latest).last
+        if currentEpisode == "0" { return ("Da iniziare, \(last) episodi", nil) }
+        let remaining = anime.remaining(after: currentEpisode, latest: latest)
+        return ("Ep. \(currentEpisode) di \(last)", remaining > 0 ? "\(remaining) da vedere" : nil)
+    }
+
+    /// Still something to watch, or a show still airing: finished shows leave "Continua a guardare".
+    func isWatching(latest: [Anime] = []) -> Bool {
+        currentEpisode != "0" && (anime.status == .ongoing || anime.remaining(after: currentEpisode, latest: latest) > 0)
     }
 
     func progress(latest: [Anime] = []) -> Double {
