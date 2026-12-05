@@ -315,3 +315,70 @@ struct MatchView: View {
         .navigationTitle(listed.title)
     }
 }
+
+/// Episodes saved in Movies/Tsuzuki. They open in the Mac's video player: the app keeps streaming.
+struct DownloadsView: View {
+    @Environment(AppModel.self) private var model
+    @State private var groups: [(anime: String, files: [URL])] = []
+
+    var body: some View {
+        Group {
+            if groups.isEmpty {
+                ContentUnavailableView("Nessun episodio scaricato", systemImage: "arrow.down.circle",
+                                       description: Text("Nella scheda di un anime, passa sopra un episodio e premi la freccia per scaricarlo."))
+            } else {
+                Page(title: "Episodi scaricati", subtitle: "Nella cartella Filmati › Tsuzuki", actions: {
+                    Button { NSWorkspace.shared.open(Downloads.folder) } label: {
+                        Label("Apri nel Finder", systemImage: "folder")
+                    }
+                    .buttonStyle(PillButtonStyle())
+                }) {
+                    ForEach(groups, id: \.anime) { group in
+                        VStack(alignment: .leading, spacing: 14) {
+                            SectionHeader(title: group.anime, detail: group.files.count == 1 ? "1 episodio" : "\(group.files.count) episodi")
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 10)], alignment: .leading, spacing: 10) {
+                                ForEach(group.files, id: \.self) { file in
+                                    if let progress = model.downloads[file] {
+                                        // still downloading: the same progress bar as on the anime page
+                                        Text(Downloads.number(file)).font(Theme.display(15, .semibold)).monospacedDigit()
+                                            .foregroundStyle(Theme.secondaryText)
+                                            .frame(maxWidth: .infinity, minHeight: 44)
+                                            .background(Theme.surface.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                            .overlay(alignment: .bottom) {
+                                                ProgressBar(value: progress, height: 4).padding(.horizontal, 8).padding(.bottom, 5)
+                                            }
+                                            .help("Download: \(Int(progress * 100))%")
+                                            .accessibilityElement()
+                                            .accessibilityLabel("\(group.anime), episodio \(Downloads.number(file)), download al \(Int(progress * 100)) per cento")
+                                    } else {
+                                        Button { NSWorkspace.shared.open(file) } label: {
+                                            Text(Downloads.number(file)).font(Theme.display(15, .semibold)).monospacedDigit()
+                                                .frame(maxWidth: .infinity, minHeight: 44)
+                                                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        }
+                                        .buttonStyle(.plain)
+                                        .help("Apri l'episodio \(Downloads.number(file))")
+                                        .contextMenu {
+                                            Button("Mostra nel Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                                            Button("Sposta nel Cestino", role: .destructive) {
+                                                try? FileManager.default.trashItem(at: file, resultingItemURL: nil)
+                                                groups = Downloads.all(pending: Array(model.downloads.keys))
+                                            }
+                                        }
+                                        .accessibilityLabel("\(group.anime), episodio \(Downloads.number(file))")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Episodi scaricati")
+        // reread the folder when a download starts or finishes
+        .task(id: model.downloads.keys.map { $0.path(percentEncoded: false) }.sorted()) {
+            groups = Downloads.all(pending: Array(model.downloads.keys))
+        }
+    }
+}

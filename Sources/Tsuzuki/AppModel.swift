@@ -76,6 +76,24 @@ final class AppModel {
         if !stale.isEmpty { reload() }
     }
 
+    /// Episodes downloading now, file -> progress (0...1).
+    var downloads: [URL: Double] = [:]
+
+    func download(_ anime: Anime, _ episode: Episode) {
+        let file = Downloads.file(anime, episode.num)
+        guard downloads[file] == nil else { return }
+        downloads[file] = 0
+        Task {
+            do {
+                let url = try await provider.downloadURL(anime, episode: episode)
+                try await Downloads.fetch(url, to: file) { self.downloads[file] = $0 } // the model lives as long as the app
+            } catch {
+                self.error = "Download dell'ep. \(episode.num) non riuscito: \(error.localizedDescription)"
+            }
+            downloads[file] = nil
+        }
+    }
+
     /// AniList lists don't change while the app is open: each is fetched once per session,
     /// so browsing seasons is instant and stays under AniList's requests-per-minute limit.
     private var aniListLists: [String: [ListedAnime]] = [:]

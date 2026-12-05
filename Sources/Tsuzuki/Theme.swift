@@ -53,12 +53,13 @@ struct RemoteImage: View {
 struct ProgressBar: View {
     let value: Double
     var height: CGFloat = 3
+    var color = Theme.accent
 
     var body: some View {
         Capsule().fill(.white.opacity(0.2)).frame(height: height)
             .overlay(alignment: .leading) {
                 GeometryReader { geo in
-                    Capsule().fill(Theme.accent).frame(width: geo.size.width * min(max(value, 0), 1))
+                    Capsule().fill(color).frame(width: geo.size.width * min(max(value, 0), 1))
                 }
             }
             .accessibilityElement()

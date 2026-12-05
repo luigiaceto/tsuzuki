@@ -119,7 +119,11 @@ struct AnimeDetailContent: View {
                         }
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 10)], alignment: .leading, spacing: 10) {
                             ForEach(anime.episodes) { ep in
-                                EpisodeTile(num: ep.num, watched: episodeValue(ep.num) <= episodeValue(current), isNext: ep == next) {
+                                let file = Downloads.file(anime, ep.num)
+                                EpisodeTile(num: ep.num, watched: episodeValue(ep.num) <= episodeValue(current), isNext: ep == next,
+                                            downloading: model.downloads[file], downloaded: Downloads.exists(file),
+                                            download: { model.download(anime, ep) },
+                                            reveal: { NSWorkspace.shared.activateFileViewerSelecting([file]) }) {
                                     model.nowPlaying = PlayRequest(anime: anime, episode: ep.num)
                                     openWindow(id: PlayerWindow.id, value: PlayerWindow.only)
                                 }
@@ -149,10 +153,16 @@ struct Tag: View {
 }
 
 /// Watched episodes recede, the next one to watch is filled purple.
+/// The download button turns into a progress bar while the episode downloads.
 struct EpisodeTile: View {
     let num: String
     let watched: Bool
     let isNext: Bool
+    /// Progress 0...1 while downloading, nil otherwise.
+    let downloading: Double?
+    let downloaded: Bool
+    let download: () -> Void
+    let reveal: () -> Void
     let action: () -> Void
     @State private var hovering = false
 
@@ -172,8 +182,34 @@ struct EpisodeTile: View {
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .bottom) {
+            if let downloading {
+                ProgressBar(value: downloading, height: 4, color: isNext ? .white : Theme.accent)
+                    .padding(.horizontal, 8).padding(.bottom, 5)
+                    .help("Download: \(Int(downloading * 100))%")
+                    .transition(.scale(scale: 0.2, anchor: .bottomTrailing).combined(with: .opacity))
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if downloading == nil {
+                Button(action: downloaded ? reveal : download) {
+                    Image(systemName: downloaded ? "arrow.down.circle.fill" : "arrow.down.circle")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(isNext ? .white : Theme.lavender)
+                        .opacity(downloaded || hovering ? 1 : 0.45)
+                        .padding(4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(downloaded ? "Scaricato: mostra nel Finder" : "Scarica l'episodio \(num)")
+                .accessibilityLabel(downloaded ? "Episodio \(num) scaricato, mostra nel Finder" : "Scarica l'episodio \(num)")
+                .transition(.opacity)
+            }
+        }
+        .animation(.snappy, value: downloading == nil)
         .onHover { hovering = $0 }
-        .accessibilityLabel("Episodio \(num)\(watched ? ", visto" : "")\(isNext ? ", il prossimo" : "")")
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Episodio \(num)\(watched ? ", visto" : "")\(isNext ? ", il prossimo" : "")\(downloaded ? ", scaricato" : "")")
     }
 }
 

@@ -47,6 +47,13 @@ public struct Anime: Codable, Hashable, Sendable, Identifiable {
         self.name = name
     }
 
+    /// Where a downloaded episode goes: `<folder>/<anime name>/Ep. N.mp4`.
+    public func downloadFile(episode num: String, in folder: URL) -> URL {
+        // "/" can't be in a file name and ":" shows as "/" in Finder
+        let dir = name.replacingOccurrences(of: ":", with: " -").replacingOccurrences(of: "/", with: "-")
+        return folder.appending(path: dir, directoryHint: .isDirectory).appending(path: "Ep. \(num).mp4")
+    }
+
     public func episode(_ num: String) -> Episode? {
         episodes.first { $0.num == num }
     }

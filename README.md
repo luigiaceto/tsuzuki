@@ -26,6 +26,7 @@ Tsuzuki (続き) significa "il seguito".
 - **Cerca** anime, sub e doppiaggio come schede separate.
 - **Scheda anime**: info, trama, episodi, watchlist e preferiti, "Riprendi ep. N".
 - **Player integrato** (AVPlayer) in una finestra separata, con episodio precedente/successivo.
+- **Download** degli episodi in *Filmati › Tsuzuki*.
 - **Stagionali, Popolari, Top 100** da AniList, abbinati in automatico alla scheda dell'anime.
 - La watchlist controlla i nuovi episodi al massimo ogni 6 ore per anime.
 

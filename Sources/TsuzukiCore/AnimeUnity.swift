@@ -3,14 +3,14 @@ import Foundation
 public struct ProviderError: LocalizedError {
     public let message: String
     public var errorDescription: String? { message }
-    init(_ message: String) { self.message = message }
+    public init(_ message: String) { self.message = message }
 }
 
 /// Client for AnimeUnity, the only video provider.
 public struct AnimeUnity: Sendable {
     public static let originalLanguage = "jpn"
     public static let defaultBaseURL = "https://animeunity.cx"
-    static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
+    public static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 
     /// AnimeUnity changes domain often, so it lives in the app settings.
     public var baseURL: String
@@ -67,6 +67,14 @@ public struct AnimeUnity: Sendable {
             guard let ep = fresh.first(where: { $0.num == episode.num }), ep.videoID != episode.videoID else { throw error }
             return try await streamURLExact(anime, videoID: ep.videoID)
         }
+    }
+
+    /// The episode as a single mp4 file, for downloading.
+    public func downloadURL(_ anime: Anime, episode: Episode) async throws -> URL {
+        guard let url = try await streamURLs(anime, episode: episode).first(where: { !$0.path().hasPrefix("/playlist/") }) else {
+            throw ProviderError("Download non disponibile per questo episodio")
+        }
+        return url
     }
 
     // MARK: requests

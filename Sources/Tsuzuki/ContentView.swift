@@ -2,7 +2,7 @@ import SwiftUI
 import TsuzukiCore
 
 enum SidebarItem: Hashable {
-    case home, search, watchlist, favorites, seasonal, ranking(Ranking)
+    case home, search, watchlist, favorites, downloads, seasonal, ranking(Ranking)
 }
 
 struct ContentView: View {
@@ -18,6 +18,8 @@ struct ContentView: View {
                     SidebarRow(title: "Watchlist", icon: "bookmark.fill", item: .watchlist, selection: $section,
                                count: model.watchlist.count)
                     SidebarRow(title: "Preferiti", icon: "heart.fill", item: .favorites, selection: $section)
+                    SidebarRow(title: "Episodi scaricati", icon: "arrow.down.circle.fill", item: .downloads, selection: $section,
+                               count: model.downloads.count)
                 } header: { SidebarHeader(title: "La tua libreria") }
                 Section {
                     SidebarRow(title: "Stagionali", icon: "calendar", item: .seasonal, selection: $section)
@@ -25,7 +27,7 @@ struct ContentView: View {
                     SidebarRow(title: "Top 100", icon: "trophy.fill", item: .ranking(.top), selection: $section)
                 } header: { SidebarHeader(title: "Scopri") }
             }
-            .navigationSplitViewColumnWidth(min: 190, ideal: 210)
+            .navigationSplitViewColumnWidth(min: 220, ideal: 225) // fits "Episodi scaricati" in bold
             .safeAreaInset(edge: .bottom) {
                 HStack(spacing: 8) {
                     Text("Tsuzuki").font(Theme.display(15))
@@ -59,6 +61,7 @@ struct ContentView: View {
         case .search: SearchView()
         case .watchlist: LibraryView(title: "Watchlist", emptyTitle: "La watchlist è vuota", entries: model.watchlist)
         case .favorites: LibraryView(title: "Preferiti", emptyTitle: "Nessun preferito", entries: model.favorites)
+        case .downloads: DownloadsView()
         case .seasonal: SeasonalView()
         case .ranking(let ranking): RankingView(ranking: ranking)
         }

@@ -167,3 +167,9 @@ func makeAnime(_ ref: String = "4851", episodes: [String] = ["1", "2", "3"]) -> 
     // a release the home page already shows counts too
     #expect(anime.remaining(after: "12", latest: [makeAnime(episodes: ["13"])]) == 1)
 }
+
+@Test func downloadFileNamesAreSafe() {
+    let folder = URL(fileURLWithPath: "/Movies/Tsuzuki")
+    #expect(Anime(ref: "1", name: "Re:Zero 1/2").downloadFile(episode: "3", in: folder).path
+            == "/Movies/Tsuzuki/Re -Zero 1-2/Ep. 3.mp4")
+}
