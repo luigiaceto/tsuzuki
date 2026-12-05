@@ -113,8 +113,7 @@ struct AnimeDetailContent: View {
                     }
 
                     VStack(alignment: .leading, spacing: 14) {
-                        SectionHeader(title: "Episodi", detail: current == "0" ? "\(anime.episodes.count) disponibili"
-                                      : "visto fino all'ep. \(current), \(anime.episodes.count) disponibili")
+                        SectionHeader(title: "Episodi")
                         if anime.episodes.isEmpty {
                             Text("AnimeUnity non ha ancora episodi per questo anime.").foregroundStyle(Theme.secondaryText)
                         }
