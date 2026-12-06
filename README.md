@@ -18,7 +18,7 @@ Tsuzuki (続き) significa "il seguito".
 
 ![Home di Tsuzuki con l'anime da riprendere e la fila Continua a guardare](img/home.png)
 
-![Pagina Stagionali con gli anime della stagione da AniList](img/stagionali.png)
+![Pagina Stagionali con gli anime della stagione da AniList](img/seasonal.png)
 
 ## Funzioni
 
