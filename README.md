@@ -57,6 +57,14 @@ open build/Tsuzuki.app
 ./scripts/dmg.sh             # crea build/Tsuzuki.dmg
 ```
 
+Per pubblicare una nuova release su GitHub (serve la [GitHub CLI](https://cli.github.com), `gh`):
+
+```bash
+./scripts/release.sh 0.3.0   # test, note, tag v0.3.0, DMG e release
+```
+
+Lo script si ferma se ci sono modifiche senza commit o non pushate, e apre l'editor per scrivere le note partendo dai commit dall'ultima release. Da VS Code: *Terminal → Run Task → Tsuzuki: nuova release*.
+
 Chi lo riceve apre il `.dmg` e trascina Tsuzuki su *Applicazioni*. Serve un Mac con Apple Silicon e macOS 26 o successivo.
 
 L'app non è firmata con un account sviluppatore, quindi al primo avvio macOS la blocca. Per aprirla: **Impostazioni di Sistema → Privacy e sicurezza**, in fondo alla pagina premi **Apri comunque** accanto a Tsuzuki. Serve solo la prima volta.
