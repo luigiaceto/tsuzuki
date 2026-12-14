@@ -218,6 +218,8 @@ struct PlayerView: View {
     let request: PlayRequest
     @State private var player: AVPlayer?
     @State private var error: String?
+    /// The last skip, shown briefly over the video; the id restarts the timer on every press.
+    @State private var skip: (seconds: Int, id: Int)?
 
     var body: some View {
         let episodes = request.anime.episodes
@@ -234,8 +236,30 @@ struct PlayerView: View {
                 ProgressView().controlSize(.large).tint(.white)
             }
         }
+        .overlay(alignment: skip.map { $0.seconds < 0 ? .leading : .trailing } ?? .center) {
+            if let skip {
+                Label(skip.seconds < 0 ? "\(skip.seconds) s" : "+\(skip.seconds) s",
+                      systemImage: skip.seconds < 0 ? "gobackward.15" : "goforward.15")
+                    .font(Theme.display(22, .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 22).padding(.vertical, 14)
+                    .glassEffect(.regular, in: Capsule())
+                    .padding(.horizontal, 60)
+                    .allowsHitTesting(false)
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+                    .id(skip.id) // each press pops again
+            }
+        }
+        .animation(.snappy(duration: 0.2), value: skip?.id)
         .navigationTitle("\(request.anime.name) · Ep. \(request.episode)")
         .toolbar {
+            // window-wide shortcuts: they work even when the video view has the keyboard focus
+            Button("Indietro di 15 secondi", systemImage: "gobackward.15") { seek(by: -15) }
+                .keyboardShortcut(.leftArrow, modifiers: [])
+                .disabled(player == nil)
+            Button("Avanti di 15 secondi", systemImage: "goforward.15") { seek(by: 15) }
+                .keyboardShortcut(.rightArrow, modifiers: [])
+                .disabled(player == nil)
             Button("Episodio precedente", systemImage: "backward.end.fill") {
                 if let index { model.nowPlaying?.episode = episodes[index - 1].num }
             }
@@ -245,8 +269,22 @@ struct PlayerView: View {
             }
             .disabled(index.map { $0 >= episodes.count - 1 } ?? true)
         }
+        // in full screen the toolbar would sit over the top of the video: show it only when the pointer goes up there
+        .windowToolbarFullScreenVisibility(.onHover)
         .task(id: request) { await play() }
         .onDisappear { player?.pause() }
+    }
+
+    private func seek(by seconds: Double) {
+        guard let player else { return }
+        let target = max(player.currentTime().seconds + seconds, 0)
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        let id = (skip?.id ?? 0) + 1
+        skip = (Int(seconds), id)
+        Task {
+            try? await Task.sleep(for: .seconds(0.9))
+            if skip?.id == id { skip = nil }
+        }
     }
 
     private func play() async {
