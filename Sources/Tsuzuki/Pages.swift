@@ -17,6 +17,8 @@ struct HomeView: View {
                              caption: "Continua da dove eri rimasto: \(entry.progressLabel(latest: model.latest).text.lowercased())")
                 } else if let anime = model.latest.first {
                     HeroView(anime: anime, current: "0", caption: "Appena uscito: episodio \(anime.lastEpisode)")
+                } else {
+                    Color.clear.frame(height: 24) // no banner yet: keep the first title off the window's edge
                 }
                 VStack(alignment: .leading, spacing: 36) {
                     if !watching.isEmpty {
@@ -35,7 +37,12 @@ struct HomeView: View {
                     }
                     VStack(alignment: .leading, spacing: 18) {
                         SectionHeader(title: "Ultime uscite", detail: "da AnimeUnity")
-                        if model.latest.isEmpty {
+                        if model.latest.isEmpty, let error = model.latestError {
+                            LoadFailed(error: "\(error)\nSe AnimeUnity ha cambiato dominio, aggiorna l'indirizzo in Tsuzuki → Impostazioni.") {
+                                model.latestError = nil
+                                Task { await model.loadHome() }
+                            }
+                        } else if model.latest.isEmpty {
                             ProgressView().frame(maxWidth: .infinity).padding(40)
                         } else {
                             PosterGrid(items: model.latest) { anime in
@@ -57,7 +64,6 @@ struct HomeView: View {
 
 /// The anime you're following, full width: the first thing Home shows.
 struct HeroView: View {
-    @Environment(\.openWindow) private var openWindow
     @Environment(AppModel.self) private var model
     let anime: Anime
     let current: String
@@ -90,13 +96,7 @@ struct HeroView: View {
                 }
                 HStack(spacing: 10) {
                     if let ep = anime.nextPlayable(after: current, latest: model.latest) {
-                        Button {
-                            model.nowPlaying = PlayRequest(anime: anime, episode: ep.num)
-                            openWindow(id: PlayerWindow.id, value: PlayerWindow.only)
-                        } label: {
-                            Label(current == "0" ? "Guarda ep. \(ep.num)" : "Riprendi ep. \(ep.num)", systemImage: "play.fill")
-                        }
-                        .buttonStyle(PillButtonStyle(prominent: true))
+                        PlayButton(anime: anime, episode: ep.num, current: current)
                     }
                     NavigationLink(value: anime) {
                         Label("Apri scheda", systemImage: "info.circle")
@@ -184,6 +184,8 @@ struct SearchView: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
     @State private var submitted = ""
+    /// Goes up at every Return, so the same text can be searched again after an error.
+    @State private var attempt = 0
     @State private var results: [Anime]?
     @State private var error: String?
     @FocusState private var focused: Bool
@@ -196,7 +198,11 @@ struct SearchView: View {
                     .textFieldStyle(.plain)
                     .font(.system(size: 16))
                     .focused($focused)
-                    .onSubmit { submitted = query }
+                    .onSubmit {
+                        submitted = query
+                        results = nil
+                        attempt += 1
+                    }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -204,21 +210,23 @@ struct SearchView: View {
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(focused ? Theme.accent : .white.opacity(0.08)))
             .frame(maxWidth: 560)
 
-            if let error {
-                ContentUnavailableView("Ricerca non riuscita", systemImage: "wifi.exclamationmark", description: Text(error))
-            } else if let results, results.isEmpty {
+            if let results, results.isEmpty {
                 ContentUnavailableView.search(text: submitted)
             } else if let results {
                 PosterGrid(items: results) { anime in
                     Poster(title: anime.name, imageURL: anime.coverURL, subtitle: anime.info("Stagione"),
                            corner: anime.info("Voto").isEmpty ? nil : "★ \(anime.info("Voto"))")
                 }
+            } else if let error {
+                ContentUnavailableView("Ricerca non riuscita", systemImage: "wifi.exclamationmark", description: Text(error))
+            } else if !submitted.isEmpty {
+                ProgressView().controlSize(.large).frame(maxWidth: .infinity).padding(40)
             }
         }
         .navigationTitle("Cerca")
         .onAppear { focused = true }
         // a new search cancels the previous one, so a slow old answer can't overwrite the new results
-        .task(id: submitted) {
+        .task(id: attempt) {
             guard !submitted.isEmpty else { return }
             error = nil
             do { results = try await model.provider.search(submitted) } catch {

@@ -22,7 +22,7 @@ Tsuzuki (続き) significa "il seguito".
 
 ## Funzioni
 
-- **Home**: "Continua a guardare" (watchlist con badge *Nuovo episodio*) e ultime uscite.
+- **Home**: "Continua a guardare" (watchlist con gli episodi ancora *da vedere*) e ultime uscite.
 - **Cerca** anime, sub e doppiaggio come schede separate.
 - **Scheda anime**: info, trama, episodi, watchlist e preferiti, "Riprendi ep. N".
 - **Player integrato** (AVPlayer) in una finestra separata, con episodio precedente/successivo.
@@ -63,7 +63,7 @@ Per pubblicare una nuova release su GitHub (serve la [GitHub CLI](https://cli.gi
 ./scripts/release.sh 0.3.0   # test, note, tag v0.3.0, DMG e release
 ```
 
-Lo script si ferma se ci sono modifiche senza commit o non pushate, e apre l'editor per scrivere le note partendo dai commit dall'ultima release. Da VS Code: *Terminal → Run Task → Tsuzuki: nuova release*.
+Lo script si ferma se ci sono modifiche senza commit o non pushate, e apre l'editor per scrivere le note partendo dai commit dall'ultima release.
 
 Chi lo riceve apre il `.dmg` e trascina Tsuzuki su *Applicazioni*. Serve un Mac con Apple Silicon e macOS 26 o successivo.
 

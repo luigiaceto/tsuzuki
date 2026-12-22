@@ -9,6 +9,8 @@ final class AppModel {
     let store: Store?
     var entries: [LibraryEntry] = []
     var latest: [Anime] = []
+    /// Why the latest releases could not be loaded, nil when they were.
+    var latestError: String?
     var error: String?
     /// What the single player window shows: setting it replaces the episode already playing.
     var nowPlaying: PlayRequest?
@@ -17,11 +19,11 @@ final class AppModel {
         AnimeUnity(baseURL: UserDefaults.standard.string(forKey: "baseURL") ?? AnimeUnity.defaultBaseURL)
     }
 
-    init(store: Store? = nil) {
+    init() {
         do {
             // TSUZUKI_DB lets development runs keep away from the real library
             let url = ProcessInfo.processInfo.environment["TSUZUKI_DB"].map { URL(fileURLWithPath: $0) } ?? Store.defaultURL
-            self.store = try store ?? Store(url: url)
+            self.store = try Store(url: url)
         } catch {
             self.store = nil
             self.error = error.localizedDescription
@@ -56,7 +58,13 @@ final class AppModel {
     }
 
     func loadHome() async {
-        if let fresh = try? await provider.latest() { latest = fresh }
+        do {
+            latest = try await provider.latest()
+            latestError = nil
+        } catch {
+            if !Task.isCancelled { latestError = error.localizedDescription }
+            return // AnimeUnity can't be reached: checking the watchlist would fail too and mark it as checked
+        }
         await refreshWatchlist()
     }
 

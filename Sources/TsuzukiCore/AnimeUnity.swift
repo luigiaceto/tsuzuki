@@ -14,11 +14,9 @@ public struct AnimeUnity: Sendable {
 
     /// AnimeUnity changes domain often, so it lives in the app settings.
     public var baseURL: String
-    let session: URLSession
 
-    public init(baseURL: String = defaultBaseURL, session: URLSession = .shared) {
+    public init(baseURL: String = defaultBaseURL) {
         self.baseURL = baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
-        self.session = session
     }
 
     // MARK: public API
@@ -152,7 +150,7 @@ public struct AnimeUnity: Sendable {
         var request = request
         request.timeoutInterval = 15
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await URLSession.shared.data(for: request)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw ProviderError("AnimeUnity ha risposto \(http.statusCode) per \(request.url?.path ?? "")")
         }

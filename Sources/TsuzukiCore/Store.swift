@@ -24,7 +24,7 @@ public final class Store {
         return dir.appending(path: "tsuzuki.sqlite3")
     }
 
-    public init(url: URL = Store.defaultURL) throws {
+    public init(url: URL) throws {
         guard sqlite3_open(url.path, &db) == SQLITE_OK else { throw storeError() }
         try exec("""
             CREATE TABLE IF NOT EXISTS library (

@@ -172,4 +172,17 @@ func makeAnime(_ ref: String = "4851", episodes: [String] = ["1", "2", "3"]) -> 
     let folder = URL(fileURLWithPath: "/Movies/Tsuzuki")
     #expect(Anime(ref: "1", name: "Re:Zero 1/2").downloadFile(episode: "3", in: folder).path
             == "/Movies/Tsuzuki/Re -Zero 1-2/Ep. 3.mp4")
+    #expect(Anime(ref: "1", name: ".hack//SIGN").downloadFile(episode: "3", in: folder).path // a leading dot would hide it
+            == "/Movies/Tsuzuki/hack--SIGN/Ep. 3.mp4")
+}
+
+/// A row written by version 0.2.0. If this fails, saved libraries would show up empty after the update:
+/// give the new field a fallback when decoding, don't edit the JSON.
+@Test func savedAnimeStillDecodes() throws {
+    let json = #"""
+    {"ref":"4851","name":"Frieren","status":"In corso","info":[{"label":"Voto","value":"9.1"}],"coverURL":"c","bannerURL":"b",
+     "lastEpisode":"2","episodes":[{"num":"1","videoID":"v1"},{"num":"2","videoID":"v2"}]}
+    """#
+    let anime = try JSONDecoder().decode(Anime.self, from: Data(json.utf8))
+    #expect(anime.episodes.count == 2 && anime.status == .ongoing && anime.info("Voto") == "9.1")
 }

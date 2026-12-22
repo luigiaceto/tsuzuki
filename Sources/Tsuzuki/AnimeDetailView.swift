@@ -1,4 +1,3 @@
-import AVKit
 import SwiftUI
 import TsuzukiCore
 
@@ -35,7 +34,7 @@ struct AnimeDetailContent: View {
                         .frame(maxWidth: .infinity)
                         .blur(radius: anime.bannerURL.isEmpty ? 30 : 0)
                         .clipped()
-                .backgroundExtensionEffect() // the banner continues, mirrored, under the glass sidebar
+                        .backgroundExtensionEffect() // the banner continues, mirrored, under the glass sidebar
                         .overlay(LinearGradient(colors: [Theme.background.opacity(0.2), Theme.background], startPoint: .top, endPoint: .bottom))
                     HStack(alignment: .bottom, spacing: 28) {
                         RemoteImage(url: anime.coverURL)
@@ -55,15 +54,7 @@ struct AnimeDetailContent: View {
                                 Text(anime.info("Genere")).foregroundStyle(Theme.secondaryText)
                             }
                             HStack(spacing: 10) {
-                                if let ep = next {
-                                    Button {
-                                        model.nowPlaying = PlayRequest(anime: anime, episode: ep.num)
-                                        openWindow(id: PlayerWindow.id, value: PlayerWindow.only)
-                                    } label: {
-                                        Label(current == "0" ? "Guarda ep. \(ep.num)" : "Riprendi ep. \(ep.num)", systemImage: "play.fill")
-                                    }
-                                    .buttonStyle(PillButtonStyle(prominent: true))
-                                }
+                                if let next { PlayButton(anime: anime, episode: next.num, current: current) }
                                 let inWatchlist = entry?.inWatchlist ?? false
                                 Button { model.toggle(.watchlist, anime) } label: {
                                     Label(inWatchlist ? "In watchlist" : "Aggiungi alla watchlist",
@@ -136,7 +127,6 @@ struct AnimeDetailContent: View {
             .padding(.bottom, 32)
         }
         .ignoresSafeArea(edges: .top)
-        .toolbar(removing: .title)
     }
 }
 
@@ -210,129 +200,5 @@ struct EpisodeTile: View {
         .onHover { hovering = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Episodio \(num)\(watched ? ", visto" : "")\(isNext ? ", il prossimo" : "")\(downloaded ? ", scaricato" : "")")
-    }
-}
-
-struct PlayerView: View {
-    @Environment(AppModel.self) private var model
-    let request: PlayRequest
-    @State private var player: AVPlayer?
-    @State private var error: String?
-    /// The last skip, shown briefly over the video; the id restarts the timer on every press.
-    @State private var skip: (seconds: Int, id: Int)?
-
-    var body: some View {
-        let episodes = request.anime.episodes
-        let index = episodes.firstIndex { $0.num == request.episode }
-
-        ZStack {
-            Color.black
-            if let player {
-                VideoPlayer(player: player)
-            } else if let error {
-                ContentUnavailableView("Impossibile riprodurre", systemImage: "play.slash", description: Text(error))
-                    .foregroundStyle(.white)
-            } else {
-                ProgressView().controlSize(.large).tint(.white)
-            }
-        }
-        .overlay(alignment: skip.map { $0.seconds < 0 ? .leading : .trailing } ?? .center) {
-            if let skip {
-                Label(skip.seconds < 0 ? "\(skip.seconds) s" : "+\(skip.seconds) s",
-                      systemImage: skip.seconds < 0 ? "gobackward.15" : "goforward.15")
-                    .font(Theme.display(22, .semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 22).padding(.vertical, 14)
-                    .glassEffect(.regular, in: Capsule())
-                    .padding(.horizontal, 60)
-                    .allowsHitTesting(false)
-                    .transition(.scale(scale: 0.8).combined(with: .opacity))
-                    .id(skip.id) // each press pops again
-            }
-        }
-        .animation(.snappy(duration: 0.2), value: skip?.id)
-        .navigationTitle("\(request.anime.name) · Ep. \(request.episode)")
-        .toolbar {
-            // window-wide shortcuts: they work even when the video view has the keyboard focus
-            Button("Indietro di 15 secondi", systemImage: "gobackward.15") { seek(by: -15) }
-                .keyboardShortcut(.leftArrow, modifiers: [])
-                .disabled(player == nil)
-            Button("Avanti di 15 secondi", systemImage: "goforward.15") { seek(by: 15) }
-                .keyboardShortcut(.rightArrow, modifiers: [])
-                .disabled(player == nil)
-            Button("Episodio precedente", systemImage: "backward.end.fill") {
-                if let index { model.nowPlaying?.episode = episodes[index - 1].num }
-            }
-            .disabled((index ?? 0) <= 0)
-            Button("Episodio successivo", systemImage: "forward.end.fill") {
-                if let index { model.nowPlaying?.episode = episodes[index + 1].num }
-            }
-            .disabled(index.map { $0 >= episodes.count - 1 } ?? true)
-        }
-        // in full screen the toolbar would sit over the top of the video: show it only when the pointer goes up there
-        .windowToolbarFullScreenVisibility(.onHover)
-        .task(id: request) { await play() }
-        .onDisappear { player?.pause() }
-    }
-
-    private func seek(by seconds: Double) {
-        guard let player else { return }
-        let target = max(player.currentTime().seconds + seconds, 0)
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-        let id = (skip?.id ?? 0) + 1
-        skip = (Int(seconds), id)
-        Task {
-            try? await Task.sleep(for: .seconds(0.9))
-            if skip?.id == id { skip = nil }
-        }
-    }
-
-    private func play() async {
-        player?.pause()
-        player = nil
-        error = nil
-        guard let episode = request.anime.episode(request.episode) else {
-            error = "Episodio \(request.episode) non trovato"
-            return
-        }
-        do {
-            let urls = try await model.provider.streamURLs(request.anime, episode: episode)
-            var lastError = "nessun link trovato"
-            for url in urls {
-                let item = AVPlayerItem(url: url)
-                let player = AVPlayer(playerItem: item)
-                player.play() // starts loading; the status below says whether the source works
-                // shortcut: polls the status (the KVO async publisher never delivered here)
-                for _ in 0..<100 where item.status == .unknown && !Task.isCancelled {
-                    try? await Task.sleep(for: .milliseconds(200))
-                }
-                guard !Task.isCancelled else { player.pause(); return }
-                if item.status == .readyToPlay {
-                    self.player = player
-                    // keep watching: a source can still fail mid-episode, and progress is saved
-                    // only once most of the episode is seen, so a misclick doesn't move the mark
-                    var saved = false
-                    while !Task.isCancelled {
-                        try? await Task.sleep(for: .seconds(1))
-                        let duration = item.duration.seconds
-                        if !saved, duration.isFinite, duration > 0, player.currentTime().seconds / duration >= 0.85 {
-                            model.saveProgress(request.anime, episode: episode.num)
-                            saved = true
-                        }
-                        if item.status == .failed {
-                            self.player = nil
-                            error = "Riproduzione interrotta: \(item.error?.localizedDescription ?? "errore sconosciuto")"
-                            return
-                        }
-                    }
-                    return
-                }
-                player.pause()
-                lastError = item.error?.localizedDescription ?? "la sorgente non risponde"
-            }
-            error = "Nessuna sorgente video funziona: \(lastError)"
-        } catch {
-            self.error = error.localizedDescription
-        }
     }
 }

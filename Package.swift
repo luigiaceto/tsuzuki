@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS(.v26)],
     targets: [
         .target(name: "TsuzukiCore", linkerSettings: [.linkedLibrary("sqlite3")]),
-        .executableTarget(name: "Tsuzuki", dependencies: ["TsuzukiCore"], linkerSettings: [.linkedFramework("AVKit")]),
+        .executableTarget(name: "Tsuzuki", dependencies: ["TsuzukiCore"]),
         .testTarget(name: "TsuzukiCoreTests", dependencies: ["TsuzukiCore"]),
     ]
 )

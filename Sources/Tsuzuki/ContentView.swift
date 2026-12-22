@@ -212,6 +212,22 @@ extension Page where Actions == EmptyView {
     }
 }
 
+struct LoadFailed: View {
+    let error: String
+    let retry: () -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Impossibile caricare", systemImage: "wifi.exclamationmark")
+        } description: {
+            Text(error)
+        } actions: {
+            Button("Riprova", action: retry).buttonStyle(PillButtonStyle(prominent: true))
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
 /// Runs an async load and shows a spinner, the error with a retry button, or the content.
 struct Loading<Value, Content: View>: View {
     let load: () async throws -> Value
@@ -225,13 +241,7 @@ struct Loading<Value, Content: View>: View {
             if let value {
                 content(value)
             } else if let error {
-                ContentUnavailableView {
-                    Label("Impossibile caricare", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text(error)
-                } actions: {
-                    Button("Riprova") { self.error = nil; attempt += 1 }.buttonStyle(PillButtonStyle(prominent: true))
-                }
+                LoadFailed(error: error) { self.error = nil; attempt += 1 }
             } else {
                 ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -244,19 +254,19 @@ struct Loading<Value, Content: View>: View {
 
 extension LibraryEntry {
     /// `badge` counts the episodes still to watch: "nuovo" would be wrong for a show that ended years ago.
-    func progressLabel(latest: [Anime] = []) -> (text: String, badge: String?) {
+    func progressLabel(latest: [Anime]) -> (text: String, badge: String?) {
         let last = anime.overview(current: currentEpisode, latest: latest).last
-        if currentEpisode == "0" { return ("Da iniziare, \(last) episodi", nil) }
+        if currentEpisode == "0" { return ("Da iniziare, \(last == "1" ? "1 episodio" : "\(last) episodi")", nil) }
         let remaining = anime.remaining(after: currentEpisode, latest: latest)
         return ("Ep. \(currentEpisode) di \(last)", remaining > 0 ? "\(remaining) da vedere" : nil)
     }
 
     /// Still something to watch, or a show still airing: finished shows leave "Continua a guardare".
-    func isWatching(latest: [Anime] = []) -> Bool {
+    func isWatching(latest: [Anime]) -> Bool {
         currentEpisode != "0" && (anime.status == .ongoing || anime.remaining(after: currentEpisode, latest: latest) > 0)
     }
 
-    func progress(latest: [Anime] = []) -> Double {
+    func progress(latest: [Anime]) -> Double {
         let last = episodeValue(anime.overview(current: currentEpisode, latest: latest).last)
         return last > 0 ? episodeValue(currentEpisode) / last : 0
     }

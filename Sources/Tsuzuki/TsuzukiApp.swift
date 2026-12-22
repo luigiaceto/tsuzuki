@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 import TsuzukiCore
 
@@ -6,6 +7,10 @@ import TsuzukiCore
 struct TsuzukiApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model = AppModel()
+
+    init() {
+        AVPlayer.isObservationEnabled = true // PlayerControls follows play and pause; must be set before any player exists
+    }
 
     var body: some Scene {
         WindowGroup("Tsuzuki", id: "main") {
